@@ -114,5 +114,29 @@ class ChainContract(unittest.TestCase):
                       "the state book-doctor was already in.")
 
 
+
+class LintBeforeCasting(unittest.TestCase):
+    """#62: the lint that catches a reused entity with no recorded approver was placed after the
+    lock step, while the reused (old) entities are chosen and cast at steps 1-2. Read as a graph
+    the edge pointed backwards. The lint over reused entities runs in step 1, after the casting
+    sweep and before step 2 casts anything."""
+
+    HDSOP = SKILL.parent / "HDSOP.md"
+
+    def section(self, text, start, end):
+        a = text.index(start)
+        return text[a:text.index(end, a)]
+
+    def test_skill_runs_the_lint_in_the_story_step(self):
+        t = SKILL.read_text(encoding="utf-8")
+        self.assertIn("lint-universe", self.section(t, "### 1. Story", "### 2. Cast"))
+        self.assertNotIn("BEFORE YOU CAST ANYTHING OLD", t)
+
+    def test_map_runs_the_lint_before_the_cast_step(self):
+        t = self.HDSOP.read_text(encoding="utf-8")
+        self.assertIn("lint-universe", self.section(t, "1. Story", "2. Cast"))
+        self.assertNotIn("before casting anything old", t)
+
+
 if __name__ == "__main__":
     unittest.main(verbosity=1)

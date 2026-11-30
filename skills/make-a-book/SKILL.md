@@ -197,6 +197,10 @@ recounts; never assume hero-journey), the **refrain**, and the **beats** (each w
 the **casting sweep** (`abu:casting-sweep`): reuse-first. Every reuse is a crossover
 receipt; only genuinely new names become new entities.
 
+**Then RUN `abu:lint-universe`, before step 2 casts anything, over the entities the sweep chose to
+REUSE.** They are already locked, so this is the only point where a reused entity is checked before
+the book depends on it (the lint after step 3 covers the new ones).
+
 ### 2. Cast -> `add-character` / `add-setting` / `add-visual-metaphor` / `add-motif` / `add-prop`
 Scaffold via `add-entity <universe> <kind> <id> --name --origin`, then fill invariants + prose.
 Leave `requiredForRender: []` until `shoot-references` locks the sheets.
@@ -256,7 +260,8 @@ shots. Idempotent, so a re-run only shoots what is missing.
   state. A reference image outranks any number of words, so the thing that is supposed to be gone
   comes back. Negate the missing thing by name.
 
-**RUN `abu:lint-universe` AFTER LOCKING, BEFORE YOU CAST ANYTHING OLD.** It already checks
+**RUN `abu:lint-universe` AFTER LOCKING, for the entities this book just locked** (the reused ones
+were linted in step 1, after the casting sweep and before casting). It already checks
 things nothing else does, and the one that bit hardest is `authority.lockedBy` still reading
 `TODO-you`: the scaffolder writes that placeholder and nothing forces it to be filled, so an
 entity can be locked, have art on disk, pass `validate` AND pass `assert-story`, and still have

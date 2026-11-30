@@ -51,12 +51,13 @@ cartridge would have supplied.
 Steps say WHAT happens. The flowchart says who; Automation Opportunities holds the ROI.
 
 1. Story, through `add-story`: logline, spine, refrain, beats with provenance. Then the casting
-   sweep, reuse-first.
+   sweep, reuse-first. Then RUN `lint-universe` over the entities the sweep chose to reuse,
+   before step 2 casts anything.
 2. Cast, through the matching `add-*` skills. Check `structured.render.poses` on every character;
    a character with no render block does not crash the compiler, it silently loses its
    prompt-craft, which is worse.
 3. Lock, through `shoot-references`. Independent renders run parallel; a reference matrix runs
-   chained. Then RUN `lint-universe` before casting anything old.
+   chained. Then RUN `lint-universe` again, for the entities this book just locked.
 4. Words and render. Run the voice-gate SCRIPT on the manuscript, then `validate` and
    `assert-story`, then render through `compose-spread` and read back every image.
    4b. Caption placement by a VISION PASS over the finished art, never by the heuristic alone.
@@ -81,9 +82,9 @@ Amber = irreducibly human. Blue = agent-executed or agent-proposed.
 flowchart TD
     A[A cartridge sends the chain here] --> B{Is the register anchor locked?}
     B -->|No| C[STOP. Every render would drift]
-    B -->|Yes| D[Story and casting sweep via add-story]
+    B -->|Yes| D[Story and casting sweep via add-story, then lint-universe over the reused entities]
     D --> E[Cast via the add skills, dispatched to abu-steward]
-    E --> F[Lock via shoot-references, then run lint-universe]
+    E --> F[Lock via shoot-references, then lint-universe over the newly locked]
     F --> G[Run the voice-gate SCRIPT on the manuscript]
     G --> H{Does the gate exit zero?}
     H -->|No| I{Author fixes or waives each finding}
