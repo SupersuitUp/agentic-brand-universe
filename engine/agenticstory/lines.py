@@ -546,6 +546,14 @@ def _put(path: Path, data: bytes) -> None:
     try:
         with os.fdopen(fd, "wb") as fh:
             fh.write(data)
+        # mkstemp makes the temp file 0600, so replacing the record made it private (#57).
+        # The record keeps the mode it had; a new record gets the umask's ordinary mode.
+        if path.exists():
+            os.chmod(tmp, path.stat().st_mode & 0o7777)
+        else:
+            mask = os.umask(0)
+            os.umask(mask)
+            os.chmod(tmp, 0o666 & ~mask)
         os.replace(tmp, path)
     except BaseException:
         Path(tmp).unlink(missing_ok=True)
@@ -559,6 +567,10 @@ def write(root: Path, path: Path, rec: dict) -> list[str]:
     validates. A write that cannot land raises LineError with the file untouched."""
     from .store import CanonStore
     before = path.read_bytes() if path.is_file() else None
+    if before is not None and not os.access(path, os.W_OK):
+        # Replacing a file through a rename ignores its own permission, so a read-only record was
+        # replaced without complaint (#57). Read-only says someone meant it not to change.
+        raise LineError(f"{_rel(path)} is read-only; make it writable on purpose before a verb changes it")
     try:
         data = (json.dumps(rec, indent=2, ensure_ascii=False) + "\n").encode("utf-8")
         path.parent.mkdir(parents=True, exist_ok=True)

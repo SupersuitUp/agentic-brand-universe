@@ -62,9 +62,9 @@ class CanonStore:
         man = self.dir / "universe.json"
         if not man.exists():
             raise FileNotFoundError(f"no universe.json in {self.dir}")
-        self.manifest = json.loads(man.read_text())
+        self.manifest = json.loads(man.read_text(encoding="utf-8"))
         for f in sorted((self.dir / "canon" / "entities").glob("*.json")):
-            e = Entity.from_dict(json.loads(f.read_text()))
+            e = Entity.from_dict(json.loads(f.read_text(encoding="utf-8")))
             self.entities[e.id] = e
         craft_dir = self.dir / "canon" / "craft"
         if craft_dir.exists():
@@ -74,7 +74,13 @@ class CanonStore:
                     continue  # a provenance sidecar (e.g. from `abu seed`), not a craft record
                 # UTF-8 by name: a record's words are not ASCII (a section sign, a curly quote),
                 # and under a C locale the default codec refused a file the engine itself wrote.
-                c = CraftCanon.from_dict(json.loads(f.read_text(encoding="utf-8")))
+                try:
+                    raw = json.loads(f.read_text(encoding="utf-8"))
+                except ValueError as e:
+                    # A broken file anywhere in canon/craft refused every verb without naming
+                    # which file it was (#57).
+                    raise ValueError(f"canon/craft/{f.name} is not valid JSON ({e}); fix it by hand") from e
+                c = CraftCanon.from_dict(raw)
                 if c.id in declared_in:
                     self.craft_collisions.append((c.id, declared_in[c.id], f.name))
                 declared_in[c.id] = f.name
@@ -82,7 +88,7 @@ class CanonStore:
         gen_dir = self.dir / "generators"
         if gen_dir.is_dir():
             for f in sorted(gen_dir.glob("*/generator.json")):
-                g = Generator.from_dict(json.loads(f.read_text()))
+                g = Generator.from_dict(json.loads(f.read_text(encoding="utf-8")))
                 self.generators[g.id] = g
 
         # Forms may be local to the universe OR vendored from a registry; both are keyed
@@ -91,18 +97,18 @@ class CanonStore:
         form_dir = self.dir / "forms"
         if form_dir.is_dir():
             for f in sorted(form_dir.glob("*/form.json")):
-                fm = Form.from_dict(json.loads(f.read_text()))
+                fm = Form.from_dict(json.loads(f.read_text(encoding="utf-8")))
                 self.forms[fm.ref] = fm
         work_dir = self.dir / "works"
         if work_dir.is_dir():
             for f in sorted(work_dir.glob("*/work.json")):
-                w = Work.from_dict(json.loads(f.read_text()))
+                w = Work.from_dict(json.loads(f.read_text(encoding="utf-8")))
                 self.works[w.id] = w
 
         rel_dir = self.dir / "canon" / "relations"
         if rel_dir.exists():
             for f in sorted(rel_dir.glob("*.json")):
-                data = json.loads(f.read_text())
+                data = json.loads(f.read_text(encoding="utf-8"))
                 for d in (data if isinstance(data, list) else [data]):
                     self.relations.append(Relation.from_dict(d))
         st_dir = self.dir / "stories"
@@ -115,7 +121,7 @@ class CanonStore:
                 # each one. Bit twice on 2026-08-02 (the-bible-all-points-to-jesus).
                 if is_story_sidecar(f):
                     continue
-                s = StorySpec.from_dict(json.loads(f.read_text()))
+                s = StorySpec.from_dict(json.loads(f.read_text(encoding="utf-8")))
                 self.stories[s.id] = s
 
     @property
@@ -168,7 +174,8 @@ class CanonStore:
         # reusing the approved record's id replaced its approvers this way (v0.61).
         for cid, first, again in self.craft_collisions:
             problems.append(f"craft id '{cid}' is declared by both {first} and {again}; "
-                            f"one record would silently replace the other")
+                            f"one record would silently replace the other. Give one of them a new 'id', "
+                            f"or merge the two into one file")
         # a relation side may be an entity OR a story (e.g. `wisp appears-in <story>`)
         known = set(self.entities) | set(self.stories)
         for r in self.relations:

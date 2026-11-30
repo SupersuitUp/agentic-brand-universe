@@ -49,7 +49,8 @@ class DuplicateCraftIdTest(unittest.TestCase):
         self.assertEqual(store.craft_collisions, [("brand-rule", "a.json", "b.json")])
         self.assertEqual(store.craft["brand-rule"].raw["summary"], "the second")  # last one wins, as before
         self.assertEqual(self.craft_problems(), [
-            "craft id 'brand-rule' is declared by both a.json and b.json; one record would silently replace the other"])
+            "craft id 'brand-rule' is declared by both a.json and b.json; one record would silently replace the other. "
+            "Give one of them a new 'id', or merge the two into one file"])
 
     def test_it_holds_for_every_kind_including_two_kinds_sharing_an_id(self):
         self.put("a.json", rule(id="brand-kit"))

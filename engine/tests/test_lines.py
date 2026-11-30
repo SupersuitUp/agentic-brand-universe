@@ -843,5 +843,68 @@ class CandidateRewordTest(LinesBase):
         self.assertNotIn("searching", out.getvalue())
 
 
+
+class RoughEdgesTest(LinesBase):
+    """SupersuitUp/agentic-brand-universe#57, the rough edges shipped with v1.42.0."""
+    run_cli = WriterVerbTest.run_cli
+    add = WriterVerbTest.add
+    refused = WriterVerbTest.refused
+
+    def test_a_verb_keeps_the_record_file_mode(self):
+        self.add("--approver", "Ada Reyes")
+        os.chmod(self.file, 0o644)
+        code, out = self.run_cli("line-add", str(self.dir), "--id", "b", "--name", "B", "--for", "f",
+                                 "--text", "Beta line.", "--audience", "public")
+        self.assertEqual(code, 0, out)
+        self.assertEqual(self.file.stat().st_mode & 0o777, 0o644)
+
+    def test_a_read_only_record_is_refused_not_replaced(self):
+        self.add("--approver", "Ada Reyes")
+        before = self.file.read_bytes()
+        os.chmod(self.file, 0o444)
+        try:
+            code, out = self.run_cli("line-add", str(self.dir), "--id", "b", "--name", "B", "--for", "f",
+                                     "--text", "Beta line.", "--audience", "public")
+            self.refused(code, out)
+            self.assertIn("read-only", out)
+            self.assertEqual(self.file.read_bytes(), before)
+            self.assertEqual(self.file.stat().st_mode & 0o777, 0o444)
+        finally:
+            os.chmod(self.file, 0o644)
+
+    def test_a_broken_sibling_craft_file_is_named(self):
+        self.add("--approver", "Ada Reyes")
+        (self.dir / "canon" / "craft" / "palette.json").write_text("{not json")
+        code, out = self.run_cli("line-add", str(self.dir), "--id", "b", "--name", "B", "--for", "f",
+                                 "--text", "Beta line.", "--audience", "public")
+        self.assertNotEqual(code, 0)
+        self.assertIn("palette.json", out)
+
+    c_locale = WriterVerbTest.c_locale
+
+    def test_entities_and_the_manifest_are_read_as_utf8_whatever_the_locale(self):
+        (self.dir / "universe.json").write_text(json.dumps(
+            {"id": "t", "name": "Café Élan", "assetRoot": ".", "identity": {}}, ensure_ascii=False), encoding="utf-8")
+        got = self.c_locale("validate", str(self.dir))
+        self.assertNotIn(b"UnicodeDecodeError", got.stdout + got.stderr)
+
+    def test_lines_prints_a_non_ascii_line_whatever_the_locale(self):
+        self.add("--approver", "Ada Reyes")
+        code, out = self.run_cli("line-add", str(self.dir), "--id", "b", "--name", "Café", "--for", "f",
+                                 "--text", "Le café — ouvert.", "--audience", "public")
+        self.assertEqual(code, 0, out)
+        got = self.c_locale("lines", str(self.dir))
+        self.assertEqual(got.returncode, 0, got.stderr)
+        self.assertNotIn(b"Traceback", got.stderr)
+
+    def test_the_duplicate_craft_id_message_names_the_remedy(self):
+        craft = self.dir / "canon" / "craft"
+        for name in ("a.json", "b.json"):
+            (craft / name).write_text(json.dumps({"id": "same", "kind": "register-rule", "name": "S", "summary": "s"}))
+        msg = [p for p in CanonStore(self.dir).validate_canon() if "declared by both" in p]
+        self.assertEqual(len(msg), 1, msg)
+        self.assertIn("Give one of them a new 'id'", msg[0])
+
+
 if __name__ == "__main__":
     unittest.main()

@@ -315,6 +315,13 @@ def build_parser() -> argparse.ArgumentParser:
 
 
 def main(argv: list[str] | None = None) -> int:
+    # Canon words are not ASCII (a café, a dash). Under a C locale printing one raised a
+    # traceback after the work was done (#57), so the CLI writes UTF-8, replacing what cannot go.
+    for stream in (sys.stdout, sys.stderr):
+        try:
+            stream.reconfigure(encoding="utf-8", errors="replace")
+        except (AttributeError, ValueError):
+            pass  # a test's StringIO, or a stream that cannot change
     ap = build_parser()
     args = ap.parse_args(argv)
     # check-share needs no universe: it is a check on any site.
