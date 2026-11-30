@@ -247,6 +247,9 @@ export async function toDirection(sr, opts = {}) {
     } else if (svg) {
       sources.push({ choice: "mark", from: "site", detail: "the site's logo is a wide wordmark, so the mark is a monogram of its letters" });
     }
+  } else if (sr.logo) {
+    // #66: a raster logo had no stated route to the mark. It is never wrapped or flat-traced silently.
+    sources.push({ choice: "mark", from: "site", detail: "the site's logo is a raster image, so the mark is a monogram; the logo becomes the mark from a vector original (SVG), or from a trace the operator approves" });
   }
   const errs = validateDirection(d);
   if (errs.length) throw new Error("toDirection produced an invalid direction: " + errs.join("; "));

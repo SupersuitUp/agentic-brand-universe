@@ -224,3 +224,22 @@ test("the JS validator agrees with the shared fixtures (the Python one runs the 
     assert.ok(errs.some((e) => e.startsWith(bad.expect)), `${bad.name}: ${JSON.stringify(errs)}`);
   }
 });
+
+// #66: every board said the same generic sentences, so three directions read alike. The sample words
+// come from the interview, through the direction's optional `sample`; without one the board says so.
+test("the board's sample words come from the direction, not a fixed script", () => {
+  const d = structuredClone(D);
+  d.sample = { headline: "Pipes fixed before breakfast", body: "Same-day plumbing for the east side.", link: "book a visit" };
+  const html = boardHtml(d, [], "<svg></svg>");
+  for (const w of ["Pipes fixed before breakfast", "Same-day plumbing for the east side.", "book a visit"]) assert.ok(html.includes(w), w);
+  assert.ok(!html.includes("How the work gets made"));
+  assert.ok(!html.includes("Small, careful work for people who notice the details"));
+  assert.deepEqual(validateDirection(d), []);
+  d.sample = { headline: 3 };
+  assert.ok(validateDirection(d).some((e) => e.startsWith("sample.headline")));
+});
+
+test("a board with no sample words says the copy is a placeholder", () => {
+  const html = boardHtml(structuredClone(D), [], "<svg></svg>");
+  assert.match(html, /placeholder copy/);
+});

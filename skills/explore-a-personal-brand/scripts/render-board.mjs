@@ -26,6 +26,16 @@ export function boardHtml(direction, notes = [], markSvg, standIns = [], uncheck
   const sized = (px) => `<span class="m" style="width:${px}px;height:${px}px">${markSvg}</span>`;
   const r = (a, b) => ratio(a, b).toFixed(1);
   const swatch = (label, hex) => `<div class="sw"><div class="chip" style="background:${hex}"></div><b>${label}</b><code>${hex}</code></div>`;
+  // Sample words come from the interview (the direction's `sample`), so three directions do not read
+  // alike (#66). Without them the board still draws, and its footer says the copy is a placeholder.
+  const sm = direction.sample || {};
+  const words = {
+    headline: sm.headline || "How the work gets made",
+    body: sm.body || "Every piece starts as a rough sketch and gets simpler on each pass until only the useful parts remain.",
+    link: sm.link || "read the latest entry",
+    line: sm.body || "Small, careful work for people who notice the details.",
+  };
+  const placeholder = !(sm.headline || sm.body) ? "the sample words are placeholder copy: add <code>sample</code> to the direction from the interview" : "";
   const dispFam = `'${safeFamily(t.display)}', Georgia, serif`, bodyFam = `'${safeFamily(t.body)}', system-ui, sans-serif`;
   return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${gurl(t.display, t.body)}">
 <style>
@@ -52,17 +62,17 @@ h1{font-size:34px;line-height:1.1;margin:0 0 8px}
 ${p.lightGround ? `<div class="lbl">Light mode</div>
 <div class="sws">${swatch("Light ground", p.lightGround)}${swatch("Light ink", p.lightInk || p.ink)}${swatch("Light accent", p.lightAccent || p.accent)}</div>` : ""}
 <div class="lbl">Type</div>
-<div class="spec"><div class="d">${esc(safeFamily(t.display))} ${esc(direction.name.split(" ")[0])}</div><div class="b">${esc(safeFamily(t.body))}: Small, careful work for people who notice the details.</div></div>
+<div class="spec"><div class="d">${esc(safeFamily(t.display))} ${esc(direction.name.split(" ")[0])}</div><div class="b">${esc(safeFamily(t.body))}: ${esc(words.line)}</div></div>
 <div class="lbl">Mark</div>
 <div class="marks">${sized(180)}${sized(32)}${sized(16)}</div>
 <div class="lbl">A page</div>
-<div class="card"><div class="k">A page from ${esc(direction.name)}</div><h2>How the work gets made</h2>
-<p>Every piece starts as a rough sketch and gets simpler on each pass until only the useful parts remain.</p>
-<p>Notes and drafts are collected in one place, <a href="#">read the latest entry</a>.</p></div>
+<div class="card"><div class="k">A page from ${esc(direction.name)}</div><h2>${esc(words.headline)}</h2>
+<p>${esc(words.body)}</p>
+<p><a href="#">${esc(words.link)}</a></p></div>
 <div class="lbl">Contrast</div>
 <div class="c">text on ground ${r(p.ink, p.ground)}:1<br>accent on ground ${r(p.accent, p.ground)}:1${p.lightGround ? `<br>light accent on light ground ${r(p.lightAccent || p.accent, p.lightGround)}:1` : ""}</div>
 ${notes.map((n) => `<div class="note">Adjusted: ${esc(n)}</div>`).join("")}
-<div id="foot" class="note">${[...standIns.map((x) => `${esc(x.to)} stood in for ${esc(x.from)} (${esc(x.reason)})`), ...unchecked.map((f) => `could not check whether ${esc(f)} is on Google Fonts`)].join("<br>")}</div>
+<div id="foot" class="note">${[...(placeholder ? [placeholder] : []), ...standIns.map((x) => `${esc(x.to)} stood in for ${esc(x.from)} (${esc(x.reason)})`), ...unchecked.map((f) => `could not check whether ${esc(f)} is on Google Fonts`)].join("<br>")}</div>
 </body></html>`;
 }
 

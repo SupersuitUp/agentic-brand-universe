@@ -250,6 +250,12 @@ test("toDirection uses the site's own svg logo as the mark, on a tile it can be 
   assert.equal(py.status, 0, py.stderr.toString());
 });
 
+test("a raster logo keeps the monogram and the direction says a vector original is needed (#66)", async () => {
+  const d = await toDirection({ ...SR({ display: "Inter", body: "Inter" }), logo: "/tmp/logo.png" }, { fetchFn: fakeFetch(new Set(["Inter"])) });
+  assert.equal(d.mark.kind, "monogram");
+  assert.ok(d.sources.some((x) => x.choice === "mark" && /raster/.test(x.detail) && /vector original/.test(x.detail)));
+});
+
 test("toDirection keeps a monogram when the logo is a wide wordmark, and says why", async () => {
   const dir = mkdtempSync(join(tmpdir(), "logo-"));
   const logo = join(dir, "logo.svg");

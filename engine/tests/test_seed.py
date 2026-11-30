@@ -89,6 +89,13 @@ class SeedTest(unittest.TestCase):
             self.run_seed(d)
         self.assertIn("palette.accent", str(cm.exception))
 
+    def test_sample_words_validate_like_the_js_mirror(self):
+        d = json.loads(json.dumps(D))
+        d["sample"] = {"headline": "Pipes fixed before breakfast", "body": "b", "link": "l"}
+        self.assertEqual(validate_direction(d), [])
+        d["sample"] = {"headline": 3}
+        self.assertTrue(any(e.startswith("sample.headline") for e in validate_direction(d)))
+
     def test_every_file_has_recipe(self):
         written = self.run_seed()
         files = [Path(p) for p in written if not p.endswith(".recipe.json") and not p.endswith("universe.json")]
@@ -105,6 +112,23 @@ class SeedTest(unittest.TestCase):
         self.assertIn('fill="#c8743a"', fav)          # the accent tile
         self.assertIn("<text>WF</text>", fav)          # the mark rides inside it
         self.assertEqual(self.j("universe.json")["identity"]["favicon"], "marks/favicon.svg")
+
+    def test_favicon_tile_is_neutral_when_the_mark_is_the_accent(self):
+        """#66: a logo drawn in the accent red vanished on the seeded favicon's accent tile."""
+        d = json.loads(json.dumps(D))
+        d["palette"].update({"ground": "#252525", "ink": "#f4f1ea", "accent": "#dc0000"})
+        red = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><path d="M0 0L9 9Z" fill="#dc0000"/></svg>'
+        seed.seed_universe(self.root, d, brief_md="b", mark_svg=red)
+        fav = (self.root / "marks/favicon.svg").read_text()
+        tile = fav.split('rx="14" fill="')[1][:7]
+        self.assertNotEqual(tile, "#dc0000", "the red mark sits on a red tile")
+        self.assertEqual(tile, "#f4f1ea", "the tile the red reads best against")
+
+    def test_favicon_contrast_helper(self):
+        self.assertAlmostEqual(seed.contrast("#000000", "#ffffff"), 21.0, places=1)
+        self.assertEqual(seed.mark_fills('<svg><path fill="#DC0000"/><g style="fill: #fff"/></svg>'),
+                         ["#dc0000", "#ffffff"])
+        self.assertEqual(seed.mark_fills("<svg><text>WF</text></svg>"), ["#000000"])
 
     def test_favicon_keeps_a_mark_that_has_its_own_background(self):
         own = '<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 100 100"><rect width="100" height="100" fill="#123456"/><path d="M0 0L9 9Z" fill="#fff"/></svg>'

@@ -55,4 +55,12 @@ def validate_direction(d) -> list[str]:
                 errs.append("mark.svg: required SVG text for kind svg")
         else:
             errs.append(f"mark.kind: must be monogram or svg, got {kind!r}")
+    if "sample" in d:
+        sm = d["sample"]
+        if not isinstance(sm, dict):
+            errs.append("sample: must be an object of {headline, body, link}")
+        else:
+            for k in ("headline", "body", "link"):
+                if k in sm and (not isinstance(sm[k], str) or not sm[k].strip()):
+                    errs.append(f"sample.{k}: must be a non-empty string")
     return errs

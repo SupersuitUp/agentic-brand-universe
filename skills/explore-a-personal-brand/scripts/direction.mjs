@@ -19,5 +19,10 @@ export function validateDirection(d) {
   else if (m.kind === "monogram") { if (typeof m.letters !== "string" || !m.letters.trim()) errs.push("mark.letters: required for a monogram"); }
   else if (m.kind === "svg") { if (typeof m.svg !== "string" || !m.svg.includes("<svg")) errs.push("mark.svg: required SVG text for kind svg"); }
   else errs.push(`mark.kind: must be monogram or svg, got ${JSON.stringify(m.kind)}`);
+  if ("sample" in d) {
+    const sm = d.sample;
+    if (!sm || typeof sm !== "object" || Array.isArray(sm)) errs.push("sample: must be an object of {headline, body, link}");
+    else for (const k of ["headline", "body", "link"]) if (k in sm && (typeof sm[k] !== "string" || !sm[k].trim())) errs.push(`sample.${k}: must be a non-empty string`);
+  }
   return errs;
 }

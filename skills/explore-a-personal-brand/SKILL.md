@@ -128,8 +128,14 @@ Write three `direction.json` files (shape in `scripts/direction.mjs`, mirrored b
                "lightGround": "#f6f2ea", "lightInk": "#1a1a1a", "lightAccent": "#a5552a" },
   "type": { "display": "Fraunces", "body": "Inter" },
   "mark": { "kind": "monogram", "letters": "WF", "treatment": "serif-ligature" },
+  "sample": { "headline": "<a headline they would put on a page>", "body": "<one sentence in their words>",
+              "link": "<a link they would write>" },
   "sources": [{ "choice": "accent", "from": "interview", "detail": "q3: burnt orange" }] }
 ```
+
+`sample` is the words the board's type spec and sample page draw, taken from the interview (what
+they do, for whom, in their phrasing), so each board reads as their pages. Without it the board
+falls back to placeholder copy and its footer says so.
 
 **The three differ in concept, not in palette alone.** Three palettes on one idea is one
 direction rendered three times. A concept is a stance ("a workshop at night", "a printed
