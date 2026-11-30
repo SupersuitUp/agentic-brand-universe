@@ -199,6 +199,19 @@ class KitTest(unittest.TestCase):
         with redirect_stdout(io.StringIO()):
             self.assertEqual(main(["check-kit", str(self.dir), str(site), "--no-palette"]), 0)
 
+    def test_an_off_palette_svg_is_refused(self):
+        """#63: DEFAULT_FILES left out *.svg, so a cover drawn in an off-canon fill passed."""
+        (self.dir / "canon" / "craft" / "brand-kit.json").write_text(json.dumps(kit()))
+        site = self.dir / "svg"; site.mkdir()
+        (site / "cover.svg").write_text('<svg xmlns="http://www.w3.org/2000/svg"><rect fill="#123456"/>'
+                                        '<path stroke="#105971"/><stop stop-color="#ABCDEF"/></svg>\n')
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["check-kit", str(self.dir), str(site)]), 1)
+        got = out.getvalue()
+        self.assertIn("OFF-PALETTE #123456", got)
+        self.assertIn("OFF-PALETTE #ABCDEF", got)
+        self.assertNotIn("OFF-PALETTE #105971", got, "a token is on the palette in an SVG too")
+
     def test_a_colour_named_in_prose_is_not_on_the_palette(self):
         """Regression, 2026-10-14: the Continental Works record's prose names #007AFF as a colour
         it REFUSES, and the palette used to take every hex written anywhere in the file, so the

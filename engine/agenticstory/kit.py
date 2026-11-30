@@ -60,7 +60,7 @@ SIBLING = re.compile(r"^[A-Za-z0-9_.-]+:(?!//)")
 SKIP_DIRS = {"node_modules", ".git", ".next", "dist", "build", "out", ".docusaurus",
              ".turbo", ".vercel", ".cache", "__pycache__", "coverage"}
 DEFAULT_FILES = ["*.css", "*.scss", "*.sass", "*.less", "*.html", "*.htm", "*.js", "*.mjs",
-                 "*.cjs", "*.ts", "*.tsx", "*.jsx", "*.vue", "*.svelte", "*.astro"]
+                 "*.cjs", "*.ts", "*.tsx", "*.jsx", "*.vue", "*.svelte", "*.astro", "*.svg"]  # svg: #63
 MAX_BYTES = 2_000_000
 
 
