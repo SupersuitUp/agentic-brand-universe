@@ -229,6 +229,22 @@ class LandTestCase(unittest.TestCase):
         self.assertEqual(land.prune_stale(self.repo), [])
         self.assertTrue(wt.exists())
 
+    def test_an_emptied_or_missing_worktree_folder_does_not_crash_the_run(self):
+        """#56 (freedom-dev#457): a tmp cleaner emptied a registered worktree's folder, removing its
+        .git file, and is_dirty raised inside stale_worktrees, crashing the whole run."""
+        import shutil
+        wt_empty = self.make_work_branch("emptied", "e.txt")
+        wt_gone = self.make_work_branch("gone", "g.txt")
+        wt_ok = self.make_work_branch("ok", "o.txt")
+        for b in ("emptied", "gone", "ok"):
+            land.land(self.repo, b, remove_worktree=False, delete_branch=False)
+        for child in wt_empty.iterdir():
+            (shutil.rmtree if child.is_dir() else Path.unlink)(child)
+        shutil.rmtree(wt_gone)
+        self.assertEqual([w.path for w in land.stale_worktrees(self.repo)], [wt_ok])
+        land.prune_stale(self.repo)
+        self.assertFalse(wt_ok.exists())
+
     def test_prune_stale_spares_a_dirty_worktree(self):
         wt = self.make_work_branch("done", "done.txt")
         land.land(self.repo, "done", remove_worktree=False, delete_branch=False)

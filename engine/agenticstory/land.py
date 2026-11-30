@@ -497,10 +497,20 @@ def stale_worktrees(repo: Path) -> list[Worktree]:
     for w in main:
         if w.path == main_path or w.detached or not w.branch or w.branch == onto:
             continue
+        # A registered worktree whose folder is gone or emptied (a tmp cleaner removed its .git
+        # file) cannot be asked whether it is dirty: `git status` raised there and crashed the
+        # whole run (#56, freedom-dev#457). Its work is not inspectable, so it is never offered
+        # for removal; `git worktree prune` is what clears such an entry.
+        if not (w.path / ".git").exists():
+            continue
+        try:
+            dirty = is_dirty(w.path, include_untracked=True)
+        except GitError:
+            continue
         # include_untracked: pruning DELETES the directory, so an uncommitted
         # untracked file there is unrecoverable work. This is what makes the
         # advertised count match what prune_stale can actually remove.
-        if is_ancestor(repo, w.branch, onto) and not is_dirty(w.path, include_untracked=True):
+        if is_ancestor(repo, w.branch, onto) and not dirty:
             out.append(w)
     return out
 
