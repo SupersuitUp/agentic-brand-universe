@@ -1,0 +1,6 @@
+#!/bin/sh
+# `abu` by name. Claude Code puts a plugin's bin/ on the Bash tool's PATH, and every skill says
+# `abu <verb>`, so the command has to be a file named `abu` (abu.mjs alone answered "abu not
+# found": SupersuitUp/agentic-brand-universe#64). npm links its own `abu` to abu.mjs directly.
+here=$(CDPATH= cd -- "$(dirname -- "$0")" && pwd -P) || exit 1
+exec node "$here/abu.mjs" "$@"

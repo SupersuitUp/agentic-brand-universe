@@ -481,8 +481,8 @@ def render_running_abu(_root: Path | None = None) -> list[str]:
     return [
         "## Running `abu`",
         "",
-        "`abu <verb>` below is the engine CLI. When `abu` is not on PATH (a plugin install puts "
-        "none there), run the same verb through the plugin's own entrypoint, from the directory "
+        "`abu <verb>` below is the engine CLI. When `abu` is not on PATH (a plugin older than "
+        "`bin/abu`, or a shell outside Claude Code), run the same verb through the plugin's own entrypoint, from the directory "
         "you are already in:",
         "",
         f"    ABU={ABU_LOCATE}",

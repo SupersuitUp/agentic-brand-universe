@@ -123,5 +123,36 @@ class TestPortability(unittest.TestCase):
         self.assertEqual(status._abu_root(deep), ROOT)
 
 
+
+class TestAbuOnPluginPath(unittest.TestCase):
+    """Claude Code puts a plugin's `bin/` on the Bash tool's PATH. The only executable there
+    was `abu.mjs`, so every skill's `abu <verb>` answered "abu not found" on a plugin install
+    and agents went hunting through the cache (SupersuitUp/agentic-brand-universe#64). The
+    command a skill names has to be the file the plugin ships."""
+
+    def test_bin_abu_is_an_executable_shim(self):
+        import os
+        shim = ROOT / "bin" / "abu"
+        self.assertTrue(shim.is_file(), "bin/abu is missing: a plugin install has no `abu` on PATH")
+        self.assertTrue(os.access(shim, os.X_OK), "bin/abu is not executable")
+
+    def test_abu_runs_by_name_from_plugin_bin_on_path(self):
+        import os
+        import shutil
+        import subprocess
+        import tempfile
+        if not shutil.which("node"):
+            self.skipTest("node not installed")
+        env = dict(os.environ)
+        node_dir = str(Path(shutil.which("node")).parent)
+        env["PATH"] = os.pathsep.join([str(ROOT / "bin"), node_dir, "/usr/bin", "/bin"])
+        env.pop("PYTHONPATH", None)
+        with tempfile.TemporaryDirectory() as cwd:
+            r = subprocess.run(["abu", "--help"], cwd=cwd, env=env,
+                               capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertIn("validate", r.stdout)
+
+
 if __name__ == "__main__":
     unittest.main()

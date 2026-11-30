@@ -12,7 +12,7 @@ writes site code: surfaces outside the universe are LISTED for whoever owns them
 <!-- BEGIN GENERATED: running-abu -->
 ## Running `abu`
 
-`abu <verb>` below is the engine CLI. When `abu` is not on PATH (a plugin install puts none there), run the same verb through the plugin's own entrypoint, from the directory you are already in:
+`abu <verb>` below is the engine CLI. When `abu` is not on PATH (a plugin older than `bin/abu`, or a shell outside Claude Code), run the same verb through the plugin's own entrypoint, from the directory you are already in:
 
     ABU=${CLAUDE_PLUGIN_ROOT:-$(ls -d ~/.claude/plugins/cache/*/abu/*/ 2>/dev/null | sort -V | tail -1)}
     node "${ABU%/}/bin/abu.mjs" <verb> ...
@@ -35,7 +35,9 @@ With no `node`, the engine runs directly: `PYTHONPATH="${ABU%/}/engine" python3 
    `<file>#<path>` of the token map recipes name), and empty `pieces` / `noGos`. Shape: SPEC 13.1.
 2. **A piece already defined in canon POINTS, never copies.** Give it `definedAt:
    "<file>#<dot.path>"` (numeric segments index lists). Only a new part gets a full `recipe`
-   (tokens by name, sizes, CSS where it applies) and `usedIn`.
+   (tokens by name, sizes, CSS where it applies) and `usedIn`. `definedAt` is only an in-universe
+   `<file>#<path>`: a reference implementation in a sibling repo goes in `usedIn`
+   (`<repo>:<path>@<commit>`), never `definedAt` (refused) or a field SPEC 13.1 does not define.
 3. **A no-go names its replacement and its provenance.** `refuses`, `why`, `instead`, `decided`
    {by, on, verbatim}. Harvested from existing canon: add `source: [{at, quote}]`, quoting the line
    exactly; a sibling repo's file is `<repo>:<path>@<commit>` (recorded, not checked).
@@ -52,7 +54,9 @@ With no `node`, the engine runs directly: `PYTHONPATH="${ABU%/}/engine" python3 
    ribbon mark was retired as "a file rather than a source pattern" with no detector and shipped
    again in a new lockup.
 6. **Gate.** `abu validate <universe>` (and the universe's own `assert.sh` if it has one) must be
-   green. Then `abu check-kit <universe> <every surface repo it governs>`: hits inside the universe
+   green. If the universe was already red before you started, for findings unrelated to this item,
+   the gate is: the exit code is unchanged and the finding set is no larger (diff it before and
+   after); name the old findings in your report. Then `abu check-kit <universe> <every surface repo it governs>`: hits inside the universe
    get fixed now; hits in repos you were not asked to edit are LISTED in your report, file:line,
    for their owners. Never edit them on the strength of this skill.
 7. **Commit** the kit and any superseded canon file by explicit path.

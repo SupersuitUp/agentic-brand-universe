@@ -16,7 +16,7 @@ model for and still not get exactly right.
 <!-- BEGIN GENERATED: running-abu -->
 ## Running `abu`
 
-`abu <verb>` below is the engine CLI. When `abu` is not on PATH (a plugin install puts none there), run the same verb through the plugin's own entrypoint, from the directory you are already in:
+`abu <verb>` below is the engine CLI. When `abu` is not on PATH (a plugin older than `bin/abu`, or a shell outside Claude Code), run the same verb through the plugin's own entrypoint, from the directory you are already in:
 
     ABU=${CLAUDE_PLUGIN_ROOT:-$(ls -d ~/.claude/plugins/cache/*/abu/*/ 2>/dev/null | sort -V | tail -1)}
     node "${ABU%/}/bin/abu.mjs" <verb> ...

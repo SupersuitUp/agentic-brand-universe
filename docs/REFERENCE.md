@@ -61,7 +61,7 @@ or a set of page heroes without ever declaring canon.
 | `make-a-playable-deck` | Build a mobile-friendly PLAYABLE slide deck from slides declared as data, for sending someone an argument they can sit with on their phone. | yes |
 | `make-a-work` | Make ONE work in a form a universe already declares — a flyer, a card, a poster, a scene, whatever forms/ holds. | yes |
 | `on-brand-image` | Generate ONE on-brand image from a Style Pack (SPEC §4.7) — a portable folder of style references plus a read-back gate — with NO universe required. | yes |
-| `onboard` | Install Agentic Brand Universe for someone, as a conversation rather than a list of commands they have to run. |  |
+| `onboard` | Install Agentic Brand Universe for someone, as a conversation rather than a list of commands they have to run. | yes |
 | `pave-the-path` | The retrospective sweep at the END of a chain run. | yes |
 | `render-book` | Render a story from an Agentic Brand Universe into a picture book. |  |
 | `render-readback` | After EVERY render in an Agentic Brand Universe, read the image back and crop-zoom each of the in-frame entity's invariants, returning a per-invariant PASS or DEFECT verdict. | yes |
