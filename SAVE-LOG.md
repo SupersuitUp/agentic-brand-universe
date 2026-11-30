@@ -1,3 +1,7 @@
+## 2026-11-30: a universe named by its folder resolves from inside it (v1.51.1)
+
+- 2026-11-30 v1.51.1: `CanonStore` resolves a relative universe name among the current folder and its ancestors, so `--entity <universe>:<id>` works from the parent folder, from inside the universe, or from deep inside it. explore run from inside continental-works-universe had looked one folder too deep and failed all six rolls. Test: engine/tests/test_universe_from_inside.py.
+
 ## 2026-11-23: a published recipe carries no private path (v1.51.0, spec v0.65)
 
 - 2026-11-23 v1.51.0: one engine function (`public_paths.py`) rewrites home-folder paths to `~` and temp paths to `<repo>/<path>` in every recipe written for a public surface (compose-strip's wiki export), stamping `publicPaths`; `abu publicize-recipes` cleans recipes already published. supersuit.wiki was serving 96 home-folder paths in one hero recipe.

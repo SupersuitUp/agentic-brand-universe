@@ -42,9 +42,28 @@ def is_story_sidecar(path: Path) -> bool:
     return any(path.name.endswith(s) for s in STORY_SIDECAR_SUFFIXES)
 
 
+def resolve_universe_dir(universe_dir: str | Path) -> Path:
+    """The universe a path names, wherever the command runs.
+
+    A relative name that holds no universe.json from here is looked for among the current
+    folder and its ancestors by folder name, so `my-universe:entity` means the same universe
+    from the parent folder, from inside the universe, or from deep inside it (works/<run>/).
+    Earned 2026-11-30: explore run from inside continental-works-universe looked one folder
+    too deep and failed every roll. A name that matches nothing is returned as given, so the
+    caller's own "no universe.json" refusal still fires."""
+    p = Path(universe_dir).expanduser()
+    if (p / "universe.json").exists() or p.is_absolute():
+        return p.resolve()
+    here = Path.cwd().resolve()
+    for anc in (here, *here.parents):
+        if anc.name == p.name and (anc / "universe.json").exists():
+            return anc
+    return p.resolve()
+
+
 class CanonStore:
     def __init__(self, universe_dir: str | Path):
-        self.dir = Path(universe_dir).resolve()
+        self.dir = resolve_universe_dir(universe_dir)
         self.manifest: dict[str, Any] = {}
         self.entities: dict[str, Entity] = {}
         self.relations: list[Relation] = []
