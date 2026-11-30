@@ -212,6 +212,26 @@ class KitTest(unittest.TestCase):
         self.assertIn("OFF-PALETTE #ABCDEF", got)
         self.assertNotIn("OFF-PALETTE #105971", got, "a token is on the palette in an SVG too")
 
+    def test_css_built_in_python_is_read_and_a_number_in_prose_is_not_a_colour(self):
+        """#68: check-kit skipped `.py`, so CSS a Python renderer writes was never checked, and a
+        claim number in running text (`Claim #164208`) was refused as an off-palette colour."""
+        (self.dir / "canon" / "craft" / "brand-kit.json").write_text(json.dumps(kit()))
+        site = self.dir / "py"; site.mkdir()
+        (site / "render.py").write_text('STYLE = "<style>.h{color:#13365c}</style>"\n'
+                                        'OK = \'<p style="color:#105971">\'\n'
+                                        'print(f"Claim #164208 was approved")\n')
+        (site / "page.html").write_text("<p>Claim #164208 was approved. See ticket #abcdef too.</p>\n"
+                                        '<p style="color: #123456">x</p>\n<td>#654321</td>\n')
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["check-kit", str(self.dir), str(site)]), 1)
+        got = out.getvalue()
+        self.assertIn("OFF-PALETTE #13365C", got, "CSS inside a Python string is checked")
+        self.assertIn("OFF-PALETTE #123456", got, "an inline style in HTML is still checked")
+        self.assertNotIn("#164208", got, "a number in prose is not a colour")
+        self.assertNotIn("#ABCDEF", got.upper().replace("OFF-PALETTE", ""), "a ticket id in prose is not a colour")
+        self.assertNotIn("#654321", got, "text inside an element is prose, not CSS")
+        self.assertNotIn("#105971", got)
+
     def test_a_colour_named_in_prose_is_not_on_the_palette(self):
         """Regression, 2026-10-14: the Continental Works record's prose names #007AFF as a colour
         it REFUSES, and the palette used to take every hex written anywhere in the file, so the

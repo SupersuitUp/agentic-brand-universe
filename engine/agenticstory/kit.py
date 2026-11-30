@@ -60,7 +60,8 @@ SIBLING = re.compile(r"^[A-Za-z0-9_.-]+:(?!//)")
 SKIP_DIRS = {"node_modules", ".git", ".next", "dist", "build", "out", ".docusaurus",
              ".turbo", ".vercel", ".cache", "__pycache__", "coverage"}
 DEFAULT_FILES = ["*.css", "*.scss", "*.sass", "*.less", "*.html", "*.htm", "*.js", "*.mjs",
-                 "*.cjs", "*.ts", "*.tsx", "*.jsx", "*.vue", "*.svelte", "*.astro", "*.svg"]  # svg: #63
+                 "*.cjs", "*.ts", "*.tsx", "*.jsx", "*.vue", "*.svelte", "*.astro", "*.svg",  # svg: #63
+                 "*.py"]  # py: #68, a renderer that writes its CSS from Python strings
 MAX_BYTES = 2_000_000
 
 
@@ -341,6 +342,19 @@ TW = re.compile(r"(?<![\w-])(?:[a-z]+:)*(?:bg|text|border(?:-[trblxy])?|ring|rin
                 r"amber|yellow|lime|green|emerald|teal|cyan|sky|blue|indigo|violet|purple|fuchsia|pink|rose)-\d{2,3})"
                 r"(?:/\d{1,3})?(?![\w-])")
 ALWAYS = {"#FFFFFF"}
+# A hex is a colour only where a VALUE goes: after `:` (a CSS property, an object key), `=` (an
+# attribute, an assignment), `(` or `,` (a function's or list's argument), `[` or `{`, or alone
+# at the start of a line (an SCSS list item, a Python comment). Quotes and whitespace between
+# are skipped. Text after a word or a `>` is prose: "Claim #164208 was approved", `<td>#123456</td>`
+# (#68, a claim number refused as an off-palette colour).
+_VALUE_LEAD = set(":=(,[{")
+
+
+def _in_value_place(line: str, start: int) -> bool:
+    i = start - 1
+    while i >= 0 and line[i] in " \t'\"`":
+        i -= 1
+    return i < 0 or line[i] in _VALUE_LEAD
 
 
 def norm_hex(h: str) -> str:
@@ -414,7 +428,7 @@ def off_palette(allowed: set[str], paths: Iterable[str]) -> list[dict]:
         except OSError:
             continue
         for i, line in enumerate(lines, 1):
-            found = [norm_hex(m.group(0)) for m in HEX.finditer(line)]
+            found = [norm_hex(m.group(0)) for m in HEX.finditer(line) if _in_value_place(line, m.start())]
             found += ["#%02X%02X%02X" % tuple(min(255, int(x)) for x in m.groups()) for m in RGB.finditer(line)]
             for v in found:
                 if v not in allowed:
