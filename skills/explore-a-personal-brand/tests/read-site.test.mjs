@@ -214,11 +214,23 @@ T("a thin brand (transparent body) exits 3 and still writes the read; an error p
 
 test("monogram letters are letters: punctuation and emoji are skipped", async () => {
   const f = fakeFetch(new Set(["Inter"]));
-  const sr = (name) => ({ ...SR({ display: "Inter", body: "Inter" }), name });
-  assert.equal((await toDirection(sr("★ Acme & Co"), { fetchFn: f })).mark.letters, "AC");
+  const sr = (name, url = "https://acme.test") => ({ ...SR({ display: "Inter", body: "Inter" }), name, url });
+  assert.equal((await toDirection(sr("★ Acme & Co", "https://studio.test"), { fetchFn: f })).mark.letters, "AC");
   assert.equal((await toDirection(sr("😀 Zed"), { fetchFn: f })).mark.letters, "Z");
   assert.equal((await toDirection(sr("😀 😀"), { fetchFn: f })).mark.letters, "A", "falls back to the host's first letter");
   assert.equal((await toDirection(sr("Élan Vital"), { fetchFn: f })).mark.letters, "ÉV");
+});
+
+// #65: a title's separator stayed in the direction's name ("Acme |"), and the monogram took two
+// words' letters when the first word alone is the brand (the site's own host says so).
+test("the direction's name drops title separators, and a leading brand token is the monogram", async () => {
+  const f = fakeFetch(new Set(["Inter"]));
+  const sr = (name, url = "https://acme.test") => ({ ...SR({ display: "Inter", body: "Inter" }), name, url });
+  assert.equal((await toDirection(sr("Acme |"), { fetchFn: f })).name, "Acme");
+  assert.equal((await toDirection(sr("| Acme Studio —"), { fetchFn: f })).name, "Acme Studio");
+  assert.equal((await toDirection(sr("Acme Studio"), { fetchFn: f })).mark.letters, "A", "acme.test says Acme is the brand");
+  assert.equal((await toDirection(sr("Acme Studio", "https://www.acme.test/about"), { fetchFn: f })).mark.letters, "A");
+  assert.equal((await toDirection(sr("Night Workshop", "https://nw.test"), { fetchFn: f })).mark.letters, "NW", "no host match keeps two words");
 });
 
 // The site's own vector logo is the site's mark. Drawing a monogram in its place threw away the

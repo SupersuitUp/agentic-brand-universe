@@ -36,9 +36,13 @@ KEYS = {"gpt-image-2": "OPENAI_API_KEY", "nano-banana-pro": "GEMINI_API_KEY"}
 
 
 def link_skills(skills_dir: Path, apply: bool) -> dict:
-    """Symlink every skill into the harness's skill directory."""
+    """Symlink every skill into the harness's skill directory.
+
+    With apply=False nothing is linked, and what WOULD be linked is reported under
+    `would_link`, never `linked` (a check that said "42 newly linked" and linked nothing
+    was SupersuitUp/agentic-brand-universe#65)."""
     src = REPO / "skills"
-    linked, already, failed = [], [], []
+    linked, would_link, already, failed = [], [], [], []
     for d in sorted(src.iterdir()):
         if not (d / "SKILL.md").is_file():
             continue
@@ -55,11 +59,14 @@ def link_skills(skills_dir: Path, apply: bool) -> dict:
                         continue
                     dst.unlink()
                 dst.symlink_to(d)
-            linked.append(d.name)
+                linked.append(d.name)
+            else:
+                would_link.append(d.name)
         except OSError as e:
             failed.append(f"{d.name}: {e}")
-    return {"linked": linked, "already": already, "failed": failed,
-            "dir": str(skills_dir), "total": len(linked) + len(already)}
+    return {"linked": linked, "would_link": would_link, "already": already,
+            "failed": failed, "dir": str(skills_dir),
+            "total": len(linked) + len(would_link) + len(already)}
 
 
 def check_providers() -> list[dict]:
@@ -107,6 +114,36 @@ def main() -> int:
         "tests": {"skipped": True} if a.skip_tests else run_tests(),
         "mode": "check" if a.check else "install",
     }
+    result["blockers"] = blockers(result)
+    result["ready"] = not result["blockers"]
+
+    if a.json:
+        print(json.dumps(result, indent=2))
+        return 0
+    print(skills_line(result))
+    for p in result["providers"]:
+        print(f"provider {p['provider']:16} script={'yes' if p['script_found'] else 'NO'} "
+              f"{p['key_env']}={'set' if p['key_set'] else 'NOT SET'}")
+    if not a.skip_tests:
+        print(f"tests  : {'green' if result['tests']['ok'] else 'FAILING'} "
+              f"({result['tests']['summary']})")
+    print("ready  : " + ("yes" if result["ready"] else "no"))
+    for b in result["blockers"]:
+        print(f"  - {b}")
+    return 0
+
+
+def skills_line(result: dict) -> str:
+    s = result["skills"]
+    done = (f"{len(s['would_link'])} would be linked" if s.get("would_link")
+            or result.get("mode") == "check" else f"{len(s['linked'])} newly linked")
+    return (f"skills : {s['total']} available in {s['dir']} "
+            f"({done}, {len(s['already'])} already)")
+
+
+def blockers(result: dict) -> list[str]:
+    """Everything that stops an install from being usable. A failing suite is one: the
+    onboard skill says not to proceed when the tests fail, so the verdict must say so."""
     blockers = []
     if not any(p["script_found"] and p["key_set"] for p in result["providers"]):
         have_script = any(p["script_found"] for p in result["providers"])
@@ -118,25 +155,11 @@ def main() -> int:
             blockers.append(f"{t['tool']} is not installed ({t['why']})")
     if result["skills"]["failed"]:
         blockers.append(f"{len(result['skills']['failed'])} skill(s) could not be linked")
-    result["blockers"] = blockers
-    result["ready"] = not blockers
-
-    if a.json:
-        print(json.dumps(result, indent=2))
-        return 0
-    s = result["skills"]
-    print(f"skills : {s['total']} available in {s['dir']} "
-          f"({len(s['linked'])} newly linked, {len(s['already'])} already)")
-    for p in result["providers"]:
-        print(f"provider {p['provider']:16} script={'yes' if p['script_found'] else 'NO'} "
-              f"{p['key_env']}={'set' if p['key_set'] else 'NOT SET'}")
-    if not a.skip_tests:
-        print(f"tests  : {'green' if result['tests']['ok'] else 'FAILING'} "
-              f"({result['tests']['summary']})")
-    print("ready  : " + ("yes" if result["ready"] else "no"))
-    for b in blockers:
-        print(f"  - {b}")
-    return 0
+    tests = result.get("tests") or {}
+    if not tests.get("skipped") and tests.get("ok") is False:
+        blockers.append("the test suite is failing (" + (tests.get("summary") or "no summary")
+                        + "); do not proceed until it is green")
+    return blockers
 
 
 if __name__ == "__main__":

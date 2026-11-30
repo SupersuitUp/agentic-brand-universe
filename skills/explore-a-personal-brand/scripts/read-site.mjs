@@ -193,12 +193,18 @@ export class ThinBrandError extends Error {}
  * on Google Fonts is replaced by the closest Google family and the original recorded in `sources`.
  * opts.fetchFn is injectable (tests).
  */
+/** A page title's separators (|, -, –, —, :, ·) never belong to a brand's name: strip them from the ends. */
+export function cleanName(name) {
+  return String(name || "").replace(/^[\s|\\\-–—:·]+|[\s|\\\-–—:·]+$/gu, "").trim();
+}
+
 export async function toDirection(sr, opts = {}) {
   const role = (r) => sr.colors.find((c) => c.role === r)?.hex;
   const ground = role("ground"), ink = role("text");
   if (!ground || !ink) {
     throw new ThinBrandError("cannot make a direction from this site (a thin brand: the read is kept as context): " + Object.entries(sr.unresolved || {}).map(([k, v]) => `${k}: ${v}`).join("; "));
   }
+  const name = cleanName(sr.name);
   const accent = role("accent") || sr.colors.find((c) => c.role === "other")?.hex || ink;
   const sources = [{ choice: "palette", from: "site", detail: sr.url }];
   const pick = async (kind, fallback) => {
@@ -212,12 +218,18 @@ export async function toDirection(sr, opts = {}) {
   const body = await pick("body", "Inter");
   const display = await pick("display", body);
   // Monogram letters are LETTERS: the first letter of each of the first two words that have one.
-  // (w[0] can be punctuation or half an emoji.)
+  // (w[0] can be punctuation or half an emoji.) When the first word IS the brand, which the site's
+  // own host says (Acme Studio on acme.com), that word alone is the monogram (#65).
   const firstLetter = (w) => Array.from(w).find((ch) => /\p{L}/u.test(ch));
-  let letters = (sr.name || "").split(/\s+/).map(firstLetter).filter(Boolean).slice(0, 2).join("").toUpperCase();
+  const words = name.split(/\s+/).filter((w) => firstLetter(w));
+  let hostLabel = "";
+  try { hostLabel = new URL(sr.url).hostname.replace(/^www\./, "").split(".")[0].toLowerCase(); } catch {}
+  const bare = (w) => Array.from(w).filter((ch) => /[\p{L}\p{N}]/u.test(ch)).join("").toLowerCase();
+  const lead = words.length > 1 && hostLabel && bare(words[0]) === hostLabel ? 1 : 2;
+  let letters = words.map(firstLetter).slice(0, lead).join("").toUpperCase();
   if (!letters) { try { letters = firstLetter(new URL(sr.url).hostname.replace(/^www\./, "")) || ""; } catch {} letters = (letters || "X").toUpperCase(); }
   const d = {
-    name: sr.name, concept: sr.description || `The brand of ${sr.url}`,
+    name: name || sr.name, concept: sr.description || `The brand of ${sr.url}`,
     palette: { ground, ink, accent },
     type: { display, body },
     mark: { kind: "monogram", letters, treatment: "plain" },
