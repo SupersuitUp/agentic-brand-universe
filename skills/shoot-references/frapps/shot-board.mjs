@@ -77,6 +77,15 @@ const { serveFrapp, journal } = await import(pathToFileURL(freedomLib("freedom-f
 // THE DESIGN SYSTEM. Declaring a palette here is how two frapps end up copying each other's
 // unmeasured amber, which is the thing this import exists to end.
 const { shell } = await import(pathToFileURL(freedomLib("freedom-frapp-style.mjs")).href);
+// THE SHARED BUS (issue 70). Every recorded tap is announced (kind `judged`), so the session
+// that opened this board wakes on the answer instead of waiting for the operator to say
+// "done". The works board has done this since 2026-09-15; this page is now the fallback for a
+// machine without Supertools, and the fallback wakes the session too. An install too old to
+// have the bus announces nothing, and the verdict is still recorded.
+const SOURCE = "abu-shot-board";
+let NOTIFY = null;
+try { NOTIFY = await import(pathToFileURL(freedomLib("freedom-frapp-notify.mjs")).href); }
+catch { /* no bus on this install */ }
 
 const NAME = "abu-shot-board";
 
@@ -341,6 +350,11 @@ function handler(req, res, { token, base = "" } = {}) {
           res.end(JSON.stringify({ ok: false, error: r.out.replace(/^shot-board:\s*/, "") }));
           return;
         }
+        try {
+          NOTIFY?.judged({ source: SOURCE, title: `shot board: ${ENTITY || "shots"}`,
+            item: `${basename(img)}: ${verdict}${why ? ` (${String(why).slice(0, 120)})` : ""}`,
+            notes: `${img}.readback.json` });
+        } catch (e) { journal(NAME, "warn", "announce-failed", { shot: basename(img), out: String(e) }); }
         res.writeHead(200, { "content-type": "application/json" });
         res.end(JSON.stringify({ ok: true }));
       } catch (e) {

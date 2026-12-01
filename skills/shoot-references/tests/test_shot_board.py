@@ -415,5 +415,164 @@ class NeverARetiredTake(unittest.TestCase):
             self.assertEqual(got, ["back.png", "casual/front.png"])
 
 
+
+# ── THE SUPERTOOLS CHANNEL (issue 70) ──────────────────────────────────────────────────────
+
+import hashlib  # noqa: E402
+import shutil  # noqa: E402
+
+# A stand-in for the two Supersuit modules `take` reads the store through. Same exported
+# names and the same folder layout as the real ones (recommended-actions.mjs dir/listClosed,
+# supersuit-workspace.mjs resolveWorkspace and friends), so the bridge is exercised for real
+# and no live card is ever read.
+STUB_WORKSPACE = """
+export const resolveWorkspace = () => process.env.FREEDOM_WORKSPACE;
+export const findWorkspace = () => process.env.FREEDOM_WORKSPACE || null;
+export const registeredWorkspace = () => null;
+export const discoverWorkspaces = () => [];
+"""
+STUB_STORE = """
+import { existsSync, readdirSync, readFileSync } from "node:fs";
+import { join } from "node:path";
+export function dir(root) { return join(root, "state", "next-human-actions"); }
+export function listClosed({ root, key } = {}) {
+  const d = join(dir(root), "closed");
+  if (!existsSync(d)) return [];
+  return readdirSync(d).filter((f) => f.endsWith(".json"))
+    .map((f) => JSON.parse(readFileSync(join(d, f), "utf8")))
+    .filter((c) => key === undefined || c.key === key)
+    .sort((a, b) => String(b.answeredAt ?? b.closedAt).localeCompare(String(a.answeredAt ?? a.closedAt)));
+}
+"""
+
+
+def _stub_supersuit(root: Path) -> dict:
+    lib = root / "ss" / ".agents" / "lib"
+    lib.mkdir(parents=True)
+    (lib / "supersuit-workspace.mjs").write_text(STUB_WORKSPACE)
+    (lib / "recommended-actions.mjs").write_text(STUB_STORE)
+    (lib / "recommended-action-media.mjs").write_text("export {};")
+    (lib / "freedom-frapp.mjs").write_text("export {};")
+    scripts = root / "ss" / ".agents" / "skills" / "run-a-review" / "scripts"
+    scripts.mkdir(parents=True)
+    (scripts / "watch-card.sh").write_text("#!/bin/sh\n")
+    ws = root / "ws"
+    (ws / "state" / "next-human-actions" / "closed").mkdir(parents=True)
+    return {"FREEDOM_LIB_DIR": str(lib), "FREEDOM_WORKSPACE": str(ws)}
+
+
+def _write_closed(env: dict, source: str, picks: dict, kept: list, via="helm"):
+    """A closed pick card in the store, its exhibits pinned by sha256 the way Supersuit pins."""
+    store = Path(env["FREEDOM_WORKSPACE"]) / "state" / "next-human-actions"
+    (store / "exhibits").mkdir(exist_ok=True)
+    answers, exhibits = [], []
+    for n, (item, img) in enumerate(picks.items(), 1):
+        data = Path(img).read_bytes()
+        pin = store / "exhibits" / f"{hashlib.sha256(data).hexdigest()}.png"
+        pin.write_bytes(data)
+        answers.append({"id": item, "label": item, "group": "singles", "exhibit": f"x-{n}"})
+        exhibits.append({"id": f"x-{n}", "kind": "image", "path": str(pin)})
+    rec = {"id": "nha-take-1", "key": f"ask:{source}", "kind": "decide", "what": "hero shots",
+           "ask": {"kind": "pick", "choice_type": "accept-or-reject", "source": source},
+           "multi": True, "raisedAt": "2026-11-30T10:00:00.000Z", "answers": answers,
+           "body": {"exhibits": exhibits}, "answer": kept,
+           "answeredAt": "2026-11-30T10:04:00.000Z", "via": via}
+    (store / "closed" / "nha-take-1.json").write_text(json.dumps(rec))
+    return rec
+
+
+class TheSupertoolsChannel(unittest.TestCase):
+    def test_board_prints_choice_payload_and_wake(self):
+        with tempfile.TemporaryDirectory() as d:
+            u = _universe(Path(d))
+            a, b = _png(u, "m.png"), _png(u, "p.png")
+            env = _stub_supersuit(Path(d))
+
+            def no_page(*_a, **_k):
+                raise AssertionError("a Supertools board must not start a page")
+            with mock.patch.dict(os.environ, env), \
+                    mock.patch.object(sb, "launch_frapp", no_page), \
+                    mock.patch.object(sb.display, "resolve_channel",
+                                      lambda **_k: (sb.display.SUPERTOOLS, "")):
+                out = _json_of(["board", str(a), str(b), "--universe", str(u),
+                                "--entity", "hero", "--json"])
+            self.assertEqual(out["channel"], "supertools")
+            req = out["present_choice_experience"]
+            self.assertEqual(req["choice_type"], "accept-or-reject")
+            self.assertEqual(req["source"], "abu-shot-hero")
+            self.assertEqual([s["id"] for s in req["singles"]], ["master", "p"])
+            for s in req["singles"]:
+                self.assertTrue(Path(s["image"]).is_absolute())
+                self.assertTrue(Path(s["image"]).is_file())
+            self.assertIn("a scar over the left brow", req["singles"][0]["label"])
+            self.assertIn("watch-card.sh", out["wake"])
+            self.assertIn("abu-shot-hero", out["wake"])
+            self.assertIn("take --source abu-shot-hero", out["thenRecord"])
+            disp = seen.read_seen(a)["board"]["display"]
+            self.assertEqual((disp["channel"], disp["source"]), ("supertools", "abu-shot-hero"))
+
+    @unittest.skipUnless(shutil.which("node"), "take reads the store through node")
+    def test_take_composes_board_from_closed_record(self):
+        """The incident in issue 70: the operator picked on a Supertools card ABU never
+        composed. `take` builds the board from the closed record and records the verdicts."""
+        from agenticstory.authoring import lock_shot
+        with tempfile.TemporaryDirectory() as d:
+            u = _universe(Path(d))
+            m, p = _png(u, "m.png"), _png(u, "p.png")
+            env = _stub_supersuit(Path(d))
+            _write_closed(env, "abu-shot-hero", {"master": m, "p": p}, kept=["master"])
+            self.assertEqual(seen.read_seen(m), {})
+            with mock.patch.dict(os.environ, env):
+                code = sb.main(["take", "--source", "abu-shot-hero", "--universe", str(u),
+                                "--entity", "hero"])
+            self.assertEqual(code, 0)
+            sm, sp = seen.read_seen(m), seen.read_seen(p)
+            self.assertEqual(sm["verdict"], "keep")
+            self.assertEqual(sm["board"]["display"]["channel"], "supertools")
+            self.assertEqual(sm["board"]["shownOn"], "2026-11-30T10:00:00.000Z")
+            self.assertEqual(sm["card"]["id"], "nha-take-1")
+            self.assertTrue(sm["card"]["record"].endswith("closed/nha-take-1.json"))
+            self.assertEqual(sp["verdict"], "reroll")
+            ent = json.loads((u / "canon" / "entities" / "hero.json").read_text())
+            lock_shot(ent, "master", "reference/hero/m.png", root=u)   # passes the gate
+            with self.assertRaises(ValueError):
+                lock_shot(ent, "front", "reference/hero/p.png", root=u)
+
+    @unittest.skipUnless(shutil.which("node"), "take reads the store through node")
+    def test_take_refuses_a_cli_answer_and_records_nothing(self):
+        with tempfile.TemporaryDirectory() as d:
+            u = _universe(Path(d))
+            m = _png(u, "m.png")
+            env = _stub_supersuit(Path(d))
+            _write_closed(env, "abu-shot-hero", {"master": m}, kept=["master"], via="cli")
+            with mock.patch.dict(os.environ, env):
+                code = sb.main(["take", "--source", "abu-shot-hero", "--universe", str(u),
+                                "--entity", "hero"])
+            self.assertEqual(code, 2)
+            self.assertIsNone(seen.read_seen(m).get("verdict"))
+
+    @unittest.skipUnless(shutil.which("node"), "take reads the store through node")
+    def test_take_with_no_closed_record_refuses(self):
+        with tempfile.TemporaryDirectory() as d:
+            u = _universe(Path(d))
+            _png(u, "m.png")
+            env = _stub_supersuit(Path(d))
+            with mock.patch.dict(os.environ, env):
+                code = sb.main(["take", "--source", "abu-shot-hero", "--universe", str(u),
+                                "--entity", "hero"])
+            self.assertEqual(code, 2)
+
+    def test_fallback_page_announces_tap(self):
+        """The frapp board is the fallback without Supertools, and a tap there must wake the
+        session too, the way the works board's does (kind `judged` on the shared bus)."""
+        src = (SCRIPT.parents[1] / "frapps" / "shot-board.mjs").read_text()
+        self.assertIn("freedom-frapp-notify.mjs", src)
+        self.assertIn('const SOURCE = "abu-shot-board"', src)
+        answer = src[src.index('path === "/answer"'):]
+        self.assertIn(".judged({ source: SOURCE", answer)
+        # Announced only once the verdict is on disk: after the refusal's early return.
+        self.assertLess(answer.index("if (!r.ok)"), answer.index(".judged({ source: SOURCE"))
+
+
 if __name__ == "__main__":
     unittest.main()

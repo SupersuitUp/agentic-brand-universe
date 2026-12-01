@@ -45,6 +45,11 @@ Six refusals, and each one is a way the record could otherwise be forged:
                   browser not asking for the bytes is the case where the operator was looking
                   at a broken image, and the tap that followed is a tap on a caption.
 
+ON A SUPERTOOLS CARD (issue 70) the witness is the card's closed record, not a serve. The
+card pins each picture as `exhibits/<sha256>.<ext>`, so `record_card_answer` proves the card
+held these bytes with one prefix compare, and refuses an answer not given on the Helm. A
+plain `keep` by `record_tap` is refused on that channel.
+
 Like the recipe beside it, this sidecar is a build artifact and never ships.
 """
 from __future__ import annotations
@@ -271,6 +276,17 @@ def record_tap(image, verdict: str, why: str = "", on: str | None = None) -> dic
             f"An operator who is genuinely absent is a `waived` verdict with a written "
             f"reason, which says on the record that nobody looked.")
 
+    # ON THE SUPERTOOLS CHANNEL THE CLOSED CARD IS THE WITNESS (issue 70). A `keep` there comes
+    # only from `record_card_answer`, which reads the record Supersuit wrote at the tap and
+    # checks its pinned picture against this file. A plain tap would be an approval nobody can
+    # check. `reroll` stays open for the same reason as above: it is the safe direction.
+    if verdict == "keep" and disp.get("channel") == display_module.SUPERTOOLS:
+        raise ValueError(
+            f"refusing to record 'keep' for {p.name} by hand: it is on a Supertools card "
+            f"({disp.get('source') or 'no source'}), and the operator's answer is the card's "
+            f"closed record. Read it with `shot_board.py take --source "
+            f"{disp.get('source') or '<source>'}`.")
+
     if verdict in NEEDS_REASON and not why:
         raise ValueError(
             f"{p.name} was judged {verdict} with no reason. Write one. A verdict nobody "
@@ -302,6 +318,140 @@ def record_tap(image, verdict: str, why: str = "", on: str | None = None) -> dic
         seen["why"] = why
     else:
         seen.pop("why", None)
+    _write_doc(image, doc)
+    return seen
+
+
+def _pin_sha(path) -> str | None:
+    """The sha256 a pinned exhibit is named by (`exhibits/<sha256>.<ext>`), or None."""
+    stem = pathlib.Path(str(path or "")).stem.lower()
+    return stem if len(stem) == 64 and all(c in "0123456789abcdef" for c in stem) else None
+
+
+def card_item(closed: dict, item: str) -> dict | None:
+    """The answer named `item` on a closed card, with its pinned picture's path, or None."""
+    answers = [a for a in (closed or {}).get("answers") or [] if isinstance(a, dict)]
+    exhibits = {e.get("id"): e for e in ((closed or {}).get("body") or {}).get("exhibits") or []
+                if isinstance(e, dict)}
+    for a in answers:
+        if str(a.get("id")) == str(item):
+            ex = exhibits.get(a.get("exhibit")) or {}
+            return {"answer": a, "pin": ex.get("path") if ex.get("kind") == "image" else None}
+    return None
+
+
+def card_problem(closed: dict | None, source: str | None) -> str | None:
+    """Why a closed Supertools card cannot stand as the operator's answer, or None.
+
+    The card-level half of `record_card_answer`'s refusals, so `shot_board.py take` can refuse
+    a card before it writes anything beside any picture.
+    """
+    if not isinstance(closed, dict) or not closed:
+        return ("no closed record. The operator has not answered the card, or it was never "
+                "raised. Wait with watch-card.sh.")
+    rid = closed.get("id") or "?"
+    if closed.get("retiredReason") is not None:
+        return f"card {rid} was retired ({closed.get('retiredReason')}), so nothing was answered."
+    if closed.get("answer") is None or not closed.get("answeredAt"):
+        return f"card {rid} has no answer, so there is no tap to read."
+    want = f"ask:{source}"
+    if closed.get("key") != want:
+        return (f"card {rid} is keyed {closed.get('key')!r} and this board was raised as "
+                f"{want!r}. An answer to another question is not an answer to this one.")
+    if closed.get("via") != "helm":
+        return (f"card {rid} was answered via {closed.get('via')!r}, and only a tap on the Helm "
+                f"(via 'helm') is the operator's. An answer typed at a terminal is somebody's "
+                f"word about a tap.")
+    return None
+
+
+def record_card_answer(image, closed: dict | None, *, item: str | None = None,
+                       record_path: str | None = None) -> dict:
+    """Record the operator's answer on a Supertools card about `image` (issue 70).
+
+    `closed` is the record Supersuit's store wrote when the card closed (`closed/<id>.json`).
+    The board must already be on the supertools channel; `shot_board.py take` composes one
+    from the closed record when ABU never did. `item` is the card's id for this shot, the
+    board's `shot` by default.
+
+    The witness is the pinned exhibit: Supersuit copies each picture at ask time to
+    `exhibits/<sha256>.<ext>`, and the first 16 hex of that sha256 is this module's digest. So
+    one prefix compare proves the card held these bytes. What it does not prove is that a phone
+    fetched them: Supertools writes no serve receipt for an exhibit yet (a follow-up on the
+    Supersuit side, `exhibitsServed`).
+
+    Refused: no closed record, a card still open or retired, a key that is not this board's,
+    an answer not given on the Helm (`via` other than "helm"), a card that did not ask about
+    this shot, and a pinned picture whose bytes differ from the file. A kept item is `keep`; a
+    dropped one is `reroll`, with the operator's words as the reason, else the card's id.
+    """
+    p = pathlib.Path(image)
+    doc = _read_doc(image)
+    seen = doc.get("seen") or {}
+    board = seen.get("board") or {}
+    disp = board.get("display") or {}
+    if isinstance(closed, dict) and closed and (
+            not board or disp.get("channel") != display_module.SUPERTOOLS):
+        raise ValueError(
+            f"refusing to record a card answer for {p.name}: it is not on a Supertools board "
+            f"(channel {disp.get('channel')!r}). `shot_board.py take` composes one from the "
+            f"closed record.")
+    why = card_problem(closed, disp.get("source"))
+    if why:
+        raise ValueError(f"refusing to record a card answer for {p.name}: {why}")
+    rid = closed.get("id") or "?"
+    item = str(item or board.get("shot") or p.stem)
+    hit = card_item(closed, item)
+    if not hit:
+        raise ValueError(
+            f"refusing to record a card answer for {p.name}: card {rid} did not ask about "
+            f"{item!r}. Its items are {[a.get('id') for a in closed.get('answers') or []]}.")
+    pin = hit["pin"]
+    pin_sha = _pin_sha(pin)
+    now = digest(image)
+    if not pin_sha:
+        raise ValueError(
+            f"refusing to record a card answer for {p.name}: card {rid} carries no pinned "
+            f"picture for {item!r}, so nothing proves which bytes the operator saw.")
+    if pin and pathlib.Path(pin).is_file():
+        # The pin is still on disk: its bytes must be the ones its name hashes.
+        actual = hashlib.sha256(pathlib.Path(pin).read_bytes()).hexdigest()
+        if actual != pin_sha:
+            raise ValueError(
+                f"refusing to record a card answer for {p.name}: the pinned picture {pin} "
+                f"no longer hashes to its own name.")
+    if now is None or pin_sha[:16] != now:
+        raise ValueError(
+            f"refusing to record a card answer for {p.name}: the card pinned {pin_sha[:16]} "
+            f"and the file hashes to {now}. The operator judged other bytes; a re-roll after "
+            f"the tap writes a new picture at the same path. Show it again.")
+    if board.get("digest") and board["digest"] != now:
+        raise ValueError(
+            f"refusing to record a card answer for {p.name}: the bytes changed since the "
+            f"board was composed. Show it again.")
+
+    picked = closed.get("answer")
+    kept = isinstance(picked, list) and item in [str(x) for x in picked]
+    words = closed.get("answerText")
+    words = words.strip() if isinstance(words, str) else ""
+    seen["verdict"] = "keep" if kept else "reroll"
+    seen["on"] = closed.get("answeredAt")
+    seen["digest"] = now
+    if kept:
+        seen.pop("why", None)
+    else:
+        seen["why"] = words or f"turned down on Supertools card {rid}"
+    seen.pop("unshown", None)
+    seen["card"] = {"id": rid, "key": closed.get("key"), "via": closed.get("via"),
+                    "answeredAt": closed.get("answeredAt"), "exhibit": pin,
+                    "record": record_path}
+    if words:
+        seen["card"]["words"] = words
+    disp = dict(disp)
+    disp["pinned"] = pin
+    board["display"] = disp
+    seen["board"] = board
+    doc["seen"] = seen
     _write_doc(image, doc)
     return seen
 
@@ -341,6 +491,12 @@ def seen_problem(image) -> str | None:
         return (f"{p.name} was approved on a frapp board that never served the picture. The "
                 f"page records the moment the bytes go out, and for this shot it never did, "
                 f"so the yes is about a caption.")
+
+    if (verdict == "keep" and disp.get("channel") == display_module.SUPERTOOLS
+            and not (seen.get("card") or {}).get("id")):
+        return (f"{p.name} was approved on a Supertools board with no card answer on record. "
+                f"The closed card is the witness on that channel; read it with "
+                f"`shot_board.py take --source {disp.get('source') or '<source>'}`.")
 
     now = digest(image)
     was = seen.get("digest") or board.get("digest")

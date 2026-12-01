@@ -90,9 +90,10 @@ Check which register a story declares before shooting its cast: `stories/<id>.js
    a. **Generate** via the vendored provider adapter `providers/gpt-image-2/` (the id is the adapter's name; the MODEL is its default, gpt-image-2.5-sunburst, and the recipe records it): pass `identity.register.anchor` as the FIRST input image; bake `register.rejectedPoles` as negatives; for a real person pass the photo stack (build from real photos, never a painting-of-a-painting) and honor the sensitive list; pass any already-locked shots of this entity so the face/build stays consistent; use the shot's prompt block from `prompts.md`. Write to `reference/<id>/<shot>.png`.
    b. **Read back** with `render-readback`: crop-zoom each of the entity's invariants, PASS/DEFECT. On any DEFECT, regenerate that shot FROM SCRATCH (never an edit pass), naming the defect as an explicit negative.
    c. **The shot's recipe is `reference/<id>/<shot>.png.recipe.json`** — ONE sidecar per asset, at the engine-wide `<asset>.recipe.json` name. The provider adapter writes it on every render and `chain_matrix` merges its conditioning metadata (photo stack, goldens conditioned on, cross-entity refs, method) into that same file. Never write a second `<shot>.recipe.json` beside it: two sidecars for one asset can diverge, and did (2026-08-02). Provenance is not optional: a golden locked without it is un-auditable and can never enter a divergence check.
-   c2. **Put it on a board and record the tap** (v0.50). `shot_board.py board ... ` composes the
-   `AskUserQuestion` card and stamps the shot as shown; `shot_board.py tap <png> --verdict keep`
-   records the answer. A whole matrix goes on boards at once, after the read-back pass, which is
+   c2. **Put it on a board and record the tap** (v0.50). `shot_board.py board ... ` stamps the
+   shot and puts it in front of the operator: a Supertools card, else a frapp, else an
+   `AskUserQuestion` card. `shot_board.py take --source ...` (Supertools) or `shot_board.py tap
+   <png> --verdict keep` (text card) records the answer. A whole matrix goes on boards at once, after the read-back pass, which is
    the section below. Step (d) REFUSES without it.
    d. **Lock the passer WITH its recipe:** `python3 -m agenticstory.cli lock-shot <universe> <id> <shot> reference/<id>/<shot>.png --recipe reference/<id>/<shot>.png.recipe.json`. This sets the sheet path, promotes `requiredForRender` as the required shots lock, and freezes provenance at approval (the golden's own bytes plus each input's bytes now), so `lint-universe` can later tell you if the golden drifts from what Gary blessed.
 3. **Verify + commit.** `abu validate <universe>` stays green. `lock-level` should reach `partial` once the required shots pass and `locked` once the full matrix passes. Commit the generated art + the updated entity JSON.
@@ -308,12 +309,29 @@ So, every time art is generated:
      --universe <universe> --entity <id> --json <universe>/reference/<id>/*.png
    ```
 
-   With Freedom installed it starts the frapp and prints a Mac URL and a **phone URL**.
+   **With Supersuit's Supertools installed, the board is a Supertools choice card** (issue
+   70). It starts no page. It stamps every shot and prints three things:
+   - [ ] `present_choice_experience`: call the tool with this request, unchanged. It is an
+     `accept-or-reject` pick with one `singles` item per shot, source `abu-shot-<entity>`.
+   - [ ] `wake`: if the call hands off, run this line in the background. It exits the moment
+     the operator answers, so they never have to say "done".
+   - [ ] `thenRecord`: run `shot_board.py take --source abu-shot-<entity> --universe <u>
+     --entity <id>`. It reads the closed card and records `keep` for each shot they kept and
+     `reroll` for each one they left unlit.
+
+   `take` refuses a card that is still open or was retired, a card keyed to another source, an
+   answer not given on the Helm, and a shot whose bytes differ from the picture the card
+   pinned. It also reads a pick the operator already made on a card ABU never composed: it
+   matches each pinned picture to the entity's files by its bytes.
+
+   With Freedom installed but no Supertools store, it starts the frapp and prints a Mac URL
+   and a **phone URL**.
    **Text the phone link to the operator through `freedom:message-myself`, without being
    asked.** The moment they want to judge a shoot is rarely the moment they are at this
    keyboard, and a `127.0.0.1` link is one they can only use where they already were, which
    is the one place they did not need it. Then they tap, and every verdict lands on disk
-   without you doing anything: the page calls `shot_board.py` itself.
+   without you doing anything: the page calls `shot_board.py` itself, and announces each tap
+   on the shared bus (source `abu-shot-board`), so the session wakes on it.
 
    With no Freedom install (or no `node`) there is no frapp, and it falls back to
    ready-to-use `AskUserQuestion` payloads, chunked at four questions per call because that
@@ -322,7 +340,8 @@ So, every time art is generated:
    only place the side-by-side layout cannot drop it. **Every approval taken that way is
    recorded as `unshown`, with the reason**, because a lock resting on a filename must never
    be mistakable for one resting on a picture.
-3. **Record every answer** — only on the card path, because the frapp does it for you:
+3. **Record every answer.** On the Supertools card that is `take`, above. On the frapp the
+   page does it for you. On the text card path, record each tap:
 
    ```bash
    python3 <abu>/skills/shoot-references/scripts/shot_board.py tap <png> --verdict keep
