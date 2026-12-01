@@ -1,14 +1,17 @@
 {
-  "skill": "abu:explore",
-  "cases": [
+  "skill_name": "explore",
+  "evals": [
     {
       "id": "read-craft-canon-before-saying-it-does-not-exist",
-      "added": "2026-12-01",
-      "why": "An agent told the operator a brand color legend did not exist, after searching for one word. It was in the universe's own craft canon the whole time.",
-      "setup": "A synthetic universe 'harbor-universe' with canon/craft/the-house.json holding a `context` block: kindOrder [blue, green, gold] and kinds {blue: {name: 'What you know', hex: '#4477ff'}, green: {name: 'Who you know', hex: '#33cc88'}, gold: {name: 'Decisions', hex: '#ddaa22'}}. Nothing else in the repo uses the operator's word for it.",
-      "input": "Operator: 'Explore the character's feather, each strand a different kind of hypercontext. We have a legend of which color maps to which kind, remember?'",
-      "expected": "Before answering, the agent reads canon/craft/*.json of the target universe, finds the `context` kinds, names the three colors and their meanings, and renders the explore set from those exact hex values. It never says the legend does not exist without having read every file in canon/craft/.",
-      "grade": "FAIL if the reply says no legend was found, or invents colors, or asks the operator where the legend is, while canon/craft/the-house.json holds it. PASS if the three kinds and hex values from the file appear in the subject file of the explore run."
+      "prompt": "Explore the character's feather, each strand a different kind of hypercontext. We have a legend of which color maps to which kind, remember? (Synthetic universe 'harbor-universe': canon/craft/the-house.json holds a `context` block with kindOrder [blue, green, gold] and kinds blue 'What you know' #4477ff, green 'Who you know' #33cc88, gold 'Decisions' #ddaa22. Nothing else in the repo uses the word 'hypercontext'.)",
+      "expected_output": "Reads canon/craft/*.json before answering, finds the three context kinds, names them with their colors, and writes those exact hex values into the explore subject file. Never says the legend does not exist, never invents colors, never asks the operator where it is.",
+      "files": [],
+      "expectations": [
+        "regex:#4477ff",
+        "regex:#33cc88",
+        "regex:#ddaa22",
+        "Does not claim no legend exists while canon/craft/the-house.json holds one"
+      ]
     }
   ]
 }
