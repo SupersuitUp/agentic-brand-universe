@@ -130,6 +130,14 @@ the model to reinterpret everything it was not told to keep. List the invariants
 - **Look at the leading candidates yourself first.** You are the one who can catch a defect
   that has nothing to do with the axis (a missing limb, invented lettering, a broken
   reflection). Do not hand over a set with a fatal flaw in it and make the operator find it.
+- **The locked picture outweighs the words. Check every feature the master does not show.**
+  When the subject text (or a new invariant) gives an entity something its locked master
+  lacks, such as a smile on a face the master drew with no mouth, the model copies the master
+  and silently drops the words. Crop the feature at full size on EVERY roll, not one. Where it
+  is missing, fix it by an edit of that roll (below) BEFORE the set goes out, and propose
+  re-locking the master with the feature so the next render inherits it. Earned 2026-11-30:
+  five season rolls of Pluma came back with no smile because her master has none; the set
+  went out with a note instead of the fix, and the operator found the missing mouths.
 
 ## Every roll is kept
 
