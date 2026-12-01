@@ -366,7 +366,8 @@ def stamp(items: list[dict], bid: str, title: str, restamp: bool = False) -> dic
     re-roll wrote a new image at the same path) is boarded afresh, which `record_board` makes
     supersede the old verdict: the operator's yes to the old picture must not approve the new.
     """
-    chan, why = display.resolve_channel()
+    # A works board IS a page, so the Supertools card (issue 70) is not one of its channels yet.
+    chan, why = display.resolve_channel(allow=(display.FRAPP, display.CARD))
     if chan != display.FRAPP:
         raise ValueError("a works board is a page that SHOWS the art, and this machine cannot "
                          "serve one: " + why)

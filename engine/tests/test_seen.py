@@ -328,5 +328,146 @@ class TheLockRefusal(unittest.TestCase):
         self.assertEqual(ent["structured"]["sheets"]["master"], "reference/x/master.png")
 
 
+
+# ── THE SUPERTOOLS CARD (issue 70) ─────────────────────────────────────────────────────────
+#
+# A shot board raised as a Supertools choice card. The answer is the closed record Supersuit
+# writes when the operator taps, and the witness that the tap was about THESE bytes is the
+# pinned exhibit, named by the sha256 of the picture the card held.
+
+SOURCE = "abu-shot-the-wingman"
+
+
+def _sha(p):
+    import hashlib
+    return hashlib.sha256(pathlib.Path(p).read_bytes()).hexdigest()
+
+
+def _st_board(p, source=SOURCE, shot="master"):
+    return seen.record_board(p, question="master — look at it", options=["keep", "reroll"],
+                             shot=shot,
+                             display=display.pending(display.SUPERTOOLS, source=source))
+
+
+def _closed(p, *, item="master", kept=True, via="helm", key=None, retired=None,
+            pin=None, text=None, rid="nha-0001"):
+    """A closed record in the shape Supersuit's store writes for a pick with singles."""
+    pin = pin or _sha(p)
+    rec = {"id": rid, "key": key or f"ask:{SOURCE}", "kind": "decide",
+           "ask": {"kind": "pick", "choice_type": "accept-or-reject", "source": SOURCE},
+           "multi": True, "raisedAt": "2026-11-30T10:00:00.000Z",
+           "answers": [{"id": item, "label": item, "group": "singles", "exhibit": "x-1"}],
+           "body": {"exhibits": [{"id": "x-1", "kind": "image",
+                                  "path": f"/ws/state/next-human-actions/exhibits/{pin}.png"}]}}
+    if retired:
+        rec["retiredReason"] = retired
+        rec["closedAt"] = "2026-11-30T10:05:00.000Z"
+        return rec
+    rec.update({"answer": [item] if kept else [], "answeredAt": "2026-11-30T10:04:00.000Z",
+                "via": via})
+    if text is not None:
+        rec["answerText"] = text
+    return rec
+
+
+class TheSupertoolsCard(unittest.TestCase):
+    def test_card_answer_keeps_matching_pin(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = _shot(root)
+            _st_board(p)
+            got = seen.record_card_answer(p, _closed(p), record_path="/ws/closed/nha-0001.json")
+            self.assertEqual(got["verdict"], "keep")
+            self.assertEqual(got["board"]["display"]["channel"], "supertools")
+            self.assertEqual(got["card"]["id"], "nha-0001")
+            self.assertEqual(got["card"]["record"], "/ws/closed/nha-0001.json")
+            self.assertIsNone(seen.seen_problem(p))
+            self.assertIsNone(seen.seen_caveat(p))
+
+    def test_card_answer_refuses_non_helm(self):
+        for via in ("cli", "terminal", None):
+            with tempfile.TemporaryDirectory() as root:
+                p = _shot(root)
+                _st_board(p)
+                with self.assertRaisesRegex(ValueError, "helm"):
+                    seen.record_card_answer(p, _closed(p, via=via))
+                self.assertIsNone(seen.read_seen(p).get("verdict"))
+
+    def test_card_answer_refuses_moved_bytes(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = _shot(root)
+            _st_board(p)
+            # The card pinned other bytes than the file on disk.
+            with self.assertRaisesRegex(ValueError, "pinned"):
+                seen.record_card_answer(p, _closed(p, pin="0" * 64))
+            # A re-roll after the tap: the card pinned the old picture, the file is new.
+            closed = _closed(p)
+            p.write_bytes(b"\x89PNG-rerolled")
+            with self.assertRaises(ValueError):
+                seen.record_card_answer(p, closed)
+            self.assertIsNotNone(seen.seen_problem(p))
+
+    def test_a_re_roll_after_the_answer_blocks_the_lock(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = _shot(root)
+            _st_board(p)
+            seen.record_card_answer(p, _closed(p))
+            p.write_bytes(b"\x89PNG-rerolled")
+            self.assertIn("changed", seen.seen_problem(p))
+
+    def test_card_answer_refuses_wrong_key_or_retired(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = _shot(root)
+            _st_board(p)
+            with self.assertRaisesRegex(ValueError, "ask:other"):
+                seen.record_card_answer(p, _closed(p, key="ask:other"))
+            with self.assertRaisesRegex(ValueError, "retired"):
+                seen.record_card_answer(p, _closed(p, retired="timed out"))
+            with self.assertRaisesRegex(ValueError, "no closed record"):
+                seen.record_card_answer(p, None)
+            self.assertIsNone(seen.read_seen(p).get("verdict"))
+
+    def test_card_answer_refuses_a_shot_the_card_did_not_ask_about(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = _shot(root)
+            _st_board(p, shot="profile")
+            with self.assertRaisesRegex(ValueError, "profile"):
+                seen.record_card_answer(p, _closed(p, item="master"))
+
+    def test_dropped_item_is_reroll_with_reason(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = _shot(root)
+            _st_board(p)
+            got = seen.record_card_answer(p, _closed(p, kept=False))
+            self.assertEqual(got["verdict"], "reroll")
+            self.assertIn("nha-0001", got["why"])
+            self.assertIn("RE-ROLL", seen.seen_problem(p))
+        with tempfile.TemporaryDirectory() as root:
+            p = _shot(root)
+            _st_board(p)
+            got = seen.record_card_answer(p, _closed(p, kept=False, text="the scar is gone"))
+            self.assertEqual(got["why"], "the scar is gone")
+
+    def test_a_plain_tap_cannot_keep_a_supertools_board(self):
+        """The closed record is the witness on this channel, so `tap --verdict keep` with no
+        card answer would be an approval nobody can check."""
+        with tempfile.TemporaryDirectory() as root:
+            p = _shot(root)
+            _st_board(p)
+            with self.assertRaisesRegex(ValueError, "take"):
+                seen.record_tap(p, "keep")
+            # Turning art down stays open: it is the safe direction.
+            seen.record_tap(p, "reroll", why="wrong side")
+            self.assertEqual(seen.read_seen(p)["verdict"], "reroll")
+
+    def test_a_hand_written_keep_on_a_supertools_board_is_caught_at_lock_time(self):
+        with tempfile.TemporaryDirectory() as root:
+            p = _shot(root)
+            _st_board(p)
+            doc = json.loads(seen.sidecar_path(p).read_text())
+            doc["seen"].update({"verdict": "keep", "digest": seen.digest(p)})
+            seen.sidecar_path(p).write_text(json.dumps(doc))
+            self.assertIn("Supertools", seen.seen_problem(p))
+
+
 if __name__ == "__main__":
     unittest.main()

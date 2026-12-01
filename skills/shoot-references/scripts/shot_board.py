@@ -21,14 +21,29 @@ another attestation: the thing that sends the bytes is the thing that takes the 
 machine with no Freedom install there is no frapp; the board falls back to the text card and
 the record says so, under its own key, so a lock resting on a filename is one grep away.
 
-Three verbs, and they are deliberately separate, because the board is composed BEFORE the
-operator answers and the answer arrives afterwards:
+AND ON SUPERTOOLS THE BOARD IS A CHOICE CARD (issue 70). On a machine whose Supersuit has the
+next-human-action store, the board is a normal Supertools card, the same surface as every
+other choice. `board` prints the `present_choice_experience` request and the watch-card.sh
+line that wakes the session; `take` reads the closed card and checks each pinned picture
+against the file. Channel order: supertools, frapp, card.
+
+The verbs are deliberately separate, because the board is composed BEFORE the operator
+answers and the answer arrives afterwards:
 
     shot_board.py board <png> [<png> ...] --universe <u> --entity <id>
-        Composes the board, STAMPS each image's sidecar with the channel it is being shown
-        on, and on the frapp channel STARTS the page and prints the link to send the
-        operator. On the card channel it prints AskUserQuestion payloads instead (up to four
+        Composes the board and STAMPS each image's sidecar with the channel it is shown on.
+        On the supertools channel it prints the present_choice_experience request (one
+        `singles` item per shot, source abu-shot-<entity>) and the wake line; no page starts.
+        On the frapp channel it STARTS the page and prints the link to send the operator.
+        On the card channel it prints AskUserQuestion payloads instead (up to four
         questions per call, so a nine-shot matrix comes back as three boards).
+
+    shot_board.py take --source abu-shot-<entity> [--universe <u> --entity <id>] [<png> ...]
+        Reads the closed Supertools card through Supersuit's own store module and records
+        keep for each kept shot and reroll for each one left unlit. Refuses a card that is
+        open, retired, keyed to another source or answered off the Helm, and a shot whose
+        bytes differ from the picture the card pinned. Composes the board from the closed
+        record when ABU never composed one.
 
     shot_board.py served <png> --digest <hex>
         Records that the picture's bytes went out. Called BY THE FRAPP, from inside the
@@ -77,8 +92,10 @@ def _abu_root(start=None) -> Path:
 sys.path.insert(0, str(_abu_root() / "engine"))
 from agenticstory import display  # noqa: E402
 from agenticstory.candidates import why_not_candidate  # noqa: E402
+from agenticstory.candidates import is_candidate  # noqa: E402
 from agenticstory.seen import (  # noqa: E402
-    VERDICTS, read_seen, record_board, record_serve, record_tap, seen_caveat, seen_problem,
+    VERDICTS, card_item, card_problem, read_seen, record_board, record_card_answer,
+    record_serve, record_tap, seen_caveat, seen_problem,
 )
 
 # AskUserQuestion takes at most four questions in one call. A fifth is a shot the operator
@@ -173,6 +190,14 @@ def build(images: list[Path], entity: dict, universe: Path | None, eid: str | No
     so no path through this script can compose a board that shows the operator nothing.
     """
     questions = [compose_question(p, entity, universe) for p in images]
+    # ONE NAME PER SHOT. The shot name is the id the operator's answer comes back under on a
+    # Supertools card, so two shots sharing a stem would share one answer.
+    taken: set[str] = set()
+    for q in questions:
+        base, n = q["shot"], 2
+        while q["shot"] in taken:
+            q["shot"], n = f"{base}-{n}", n + 1
+        taken.add(q["shot"])
     boards = []
     for n in range(0, len(questions), MAX_QUESTIONS):
         chunk = questions[n:n + MAX_QUESTIONS]
@@ -318,6 +343,236 @@ def launch_frapp(images: list[Path], universe: Path | None, eid: str | None,
     return rec
 
 
+# ── THE SUPERTOOLS CARD (issue 70) ──────────────────────────────────────────────────────────
+#
+# On a machine whose Supersuit has the next-human-action store, the board is a Supertools
+# choice card: the same surface as every other choice the operator makes, and the session
+# wakes the moment they answer. ABU raises nothing itself. It stamps every sidecar, prints the
+# exact `present_choice_experience` request for the session to send, and prints the wake.
+# Supersuit pins each picture when the card is raised, and `take` reads the closed record and
+# checks each pin against the file, so no agent can write the approval for the operator.
+
+def card_source(eid: str | None) -> str:
+    """The card's source slug: `abu-shot-<entity>`, in the alphabet watch-card.sh accepts."""
+    slug = "".join(c if c.isalnum() or c == "-" else "-" for c in (eid or "board").lower())
+    slug = "-".join(part for part in slug.split("-") if part)
+    return f"abu-shot-{slug or 'board'}"
+
+
+def choice_request(boards: list[dict], eid: str | None, source: str) -> dict:
+    """The `present_choice_experience` request, verbatim: one `singles` item per shot."""
+    singles = []
+    for b in boards:
+        for q, img in zip(b["questions"], b["images"]):
+            look = q["question"].splitlines()[1] if len(q["question"].splitlines()) > 1 else ""
+            singles.append({"id": q["shot"], "label": f"{q['shot']}. {look}".strip(),
+                            "image": str(Path(img).resolve())})
+    who = eid or "this entity"
+    return {
+        "choice_type": "accept-or-reject",
+        "title": f"Reference shots for {who}",
+        "source": source,
+        "why": ("Pluma locks the shots you keep and re-rolls the ones you leave unlit. "
+                "Nothing locks until you answer."),
+        "prompt": ("Tap each shot to keep it. A shot you leave unlit is re-rolled. If canon "
+                   "needs to change or the shoot should stop, say so in your own words."),
+        "singles": singles,
+    }
+
+
+def _board_on_supertools(a, images: list[Path], entity: dict, universe: Path | None) -> int:
+    source = card_source(a.entity)
+    boards = build(images, entity, universe, a.entity,
+                   display.pending(display.SUPERTOOLS, source=source))
+    request = choice_request(boards, a.entity, source)
+    watch = display.watch_card()
+    wake = (f"bash {watch} {source}" if watch else
+            f"watch-card.sh {source} (Supersuit's run-a-review script; not found beside the "
+            f"store on this machine)")
+    take = f"python3 {Path(__file__).resolve()} take --source {source}"
+    if universe and a.entity:
+        take += f" --universe {universe} --entity {a.entity}"
+    payload = {
+        "entity": a.entity,
+        "channel": display.SUPERTOOLS,
+        "source": source,
+        "boards": boards,
+        "present_choice_experience": request,
+        "askWith": ("Call present_choice_experience with this request, unchanged. Supersuit "
+                    "pins every picture when the card goes up, which is the witness `take` "
+                    "checks. Paste the result's chatLink into your reply."),
+        "wake": wake,
+        "wakeWith": ("If the call hands off, run the wake line in the background "
+                     "(run_in_background: true) and re-arm it when it exits 3. It exits 0 the "
+                     "moment the operator answers."),
+        "thenRecord": (f"When the card closes, record every answer with: {take}. Kept shots "
+                       f"become keep, the rest reroll. Nothing locks before that."),
+    }
+    if a.json:
+        print(json.dumps(payload, indent=2))
+        return 0
+    print(f"[shot-board] {len(images)} shot(s) stamped for a Supertools card ({source}).")
+    print("[shot-board] " + payload["askWith"])
+    print(json.dumps(request, indent=2))
+    print("[shot-board] wake: " + wake)
+    print("[shot-board] " + payload["wakeWith"])
+    print("[shot-board] " + payload["thenRecord"])
+    return 0
+
+
+def read_card(source: str, env=None) -> dict:
+    """The newest card raised as `ask:<source>`, read through Supersuit's own store module.
+
+    `{"state": "closed", "record", "path", "root"}`, `{"state": "open", ...}`,
+    `{"state": "none", ...}`, or `{"state": "error", "why"}` when the store cannot be read.
+    """
+    lib = display.supertools_lib(env)
+    if lib is None:
+        return {"state": "error", "why": "no Supersuit store on this machine (no "
+                + " or ".join(display.SUPERTOOLS_FILES) + " in an installed copy)"}
+    node = display.node(env)
+    if not node:
+        return {"state": "error", "why": "no `node` on this machine to read the store with"}
+    r = subprocess.run([node, str(HERE / "supertools_card.mjs"), str(lib), source],
+                       capture_output=True, text=True, timeout=60)
+    if r.returncode != 0:
+        return {"state": "error", "why": (r.stderr or r.stdout).strip()[-500:]}
+    try:
+        return json.loads(r.stdout.strip().splitlines()[-1])
+    except (ValueError, IndexError):
+        return {"state": "error", "why": f"unreadable answer from the store: {r.stdout[-300:]}"}
+
+
+IMAGE_SUFFIXES = (".png", ".jpg", ".jpeg", ".webp")
+
+
+def _sha256(p: Path) -> str | None:
+    import hashlib
+    try:
+        return hashlib.sha256(p.read_bytes()).hexdigest()
+    except OSError:
+        return None
+
+
+def take_candidates(pngs: list[str], universe: Path | None, eid: str | None) -> list[Path]:
+    """Every picture `take` may match a card item to: the ones named, else the entity's own."""
+    out = [Path(p).expanduser().resolve() for p in pngs]
+    if universe and eid:
+        ref = universe / "reference"
+        folder = ref / eid
+        if folder.is_dir():
+            out += [p.resolve() for p in sorted(folder.rglob("*"))
+                    if p.suffix.lower() in IMAGE_SUFFIXES and is_candidate(p, ref)]
+        sheets = ((_read_entity(universe, eid).get("structured") or {}).get("sheets") or {})
+        for val in sheets.values():
+            if isinstance(val, str):
+                cand = Path(val) if Path(val).is_absolute() else universe / val
+                if cand.is_file():
+                    out.append(cand.resolve())
+    uniq: list[Path] = []
+    for p in out:
+        if p not in uniq and p.is_file():
+            uniq.append(p)
+    return uniq
+
+
+def match_items(closed: dict, source: str, files: list[Path]) -> dict[str, Path | None]:
+    """Which file each card item is about.
+
+    A file whose board was raised on THIS card wins by its shot name, so a re-roll after the
+    tap is still matched and then refused for its moved bytes. Otherwise the pinned picture's
+    sha256 names the file, which is how `take` reads a card ABU never composed.
+    """
+    boarded: dict[str, Path] = {}
+    by_sha: dict[str, Path] = {}
+    for f in files:
+        board = read_seen(f).get("board") or {}
+        disp = board.get("display") or {}
+        if disp.get("channel") == display.SUPERTOOLS and disp.get("source") == source \
+                and board.get("shot"):
+            boarded.setdefault(str(board["shot"]), f)
+        sha = _sha256(f)
+        if sha:
+            by_sha.setdefault(sha, f)
+    out: dict[str, Path | None] = {}
+    for ans in closed.get("answers") or []:
+        item = str(ans.get("id"))
+        if item in boarded:
+            out[item] = boarded[item]
+            continue
+        pin = (card_item(closed, item) or {}).get("pin")
+        out[item] = by_sha.get(Path(str(pin or "")).stem.lower())
+    return out
+
+
+def cmd_take(a) -> int:
+    """Read the operator's answer off a closed Supertools card and record it beside each shot."""
+    source = a.source
+    universe = Path(a.universe).expanduser().resolve() if a.universe else None
+    found = read_card(source)
+    state = found.get("state")
+    if state == "error":
+        print(f"shot-board: cannot read the Supertools store: {found.get('why')}", file=sys.stderr)
+        return 2
+    if state == "open":
+        print(f"shot-board: card {found.get('id')} ({source}) is still open: the operator has "
+              f"not answered. Wait with watch-card.sh {source}.", file=sys.stderr)
+        return 2
+    closed = found.get("record") if state == "closed" else None
+    why = card_problem(closed, source)
+    if why:
+        print(f"shot-board: refusing to take {source}: {why}", file=sys.stderr)
+        return 2
+
+    files = take_candidates(a.png, universe, a.entity)
+    matched = match_items(closed, source, files)
+    picked = [str(x) for x in closed.get("answer")] if isinstance(closed.get("answer"), list) else []
+    rows, failed = [], False
+    for item, img in matched.items():
+        if img is None:
+            rows.append({"item": item, "image": None,
+                         "error": "no file here holds the bytes this card pinned"})
+            failed = True
+            continue
+        board = read_seen(img).get("board") or {}
+        disp = board.get("display") or {}
+        if not (disp.get("channel") == display.SUPERTOOLS and disp.get("source") == source
+                and board.get("shot") == item):
+            # ABU never composed this board (the incident in issue 70). The card was written
+            # when it was raised, before the answer, so this is still a board composed before
+            # the tap, and it says so with the card's own time.
+            ans = (card_item(closed, item) or {}).get("answer") or {}
+            record_board(img, question=str(closed.get("what") or f"{source}: {item}"),
+                         options=["keep", "reroll"],
+                         labels=[str(ans.get("label") or item), "left unlit"],
+                         board_id=str(closed.get("id")), entity=a.entity, shot=item,
+                         display=display.pending(display.SUPERTOOLS, source=source,
+                                                 on=closed.get("raisedAt")),
+                         on=closed.get("raisedAt"))
+        try:
+            got = record_card_answer(img, closed, item=item, record_path=found.get("path"))
+            rows.append({"item": item, "image": str(img), "verdict": got["verdict"],
+                         "why": got.get("why"), "blocked": seen_problem(img)})
+        except ValueError as e:
+            rows.append({"item": item, "image": str(img), "error": str(e)})
+            failed = True
+
+    if a.json:
+        print(json.dumps({"source": source, "card": closed.get("id"), "kept": picked,
+                          "record": found.get("path"), "shots": rows}, indent=2))
+        return 2 if failed else 0
+    print(f"[shot-board] card {closed.get('id')} ({source}), answered "
+          f"{closed.get('answeredAt')} on the Helm")
+    for r in rows:
+        name = Path(r["image"]).name if r.get("image") else "(no file)"
+        if r.get("error"):
+            print(f"  {r['item']:<16} {name:<28} REFUSED: {r['error']}")
+        else:
+            extra = f" ({r['why']})" if r.get("why") else ""
+            print(f"  {r['item']:<16} {name:<28} {r['verdict']}{extra}")
+    return 2 if failed else 0
+
+
 def cmd_board(a) -> int:
     universe = Path(a.universe).expanduser().resolve() if a.universe else None
     entity = _read_entity(universe, a.entity)
@@ -341,6 +596,8 @@ def cmd_board(a) -> int:
     # that needs SEEING goes to a frapp, and a reference shot is not answerable from a
     # filename. The channel is stamped into every board before anything else happens.
     channel, why = display.resolve_channel()
+    if channel == display.SUPERTOOLS:
+        return _board_on_supertools(a, images, entity, universe)
     boards = build(images, entity, universe, a.entity, display.pending(channel, why))
 
     frapp = None
@@ -497,9 +754,18 @@ def main(argv: list[str] | None = None) -> int:
     s.add_argument("png", nargs="+")
     s.add_argument("--json", action="store_true")
 
+    k = sub.add_parser("take", help="read the operator's answer off a closed Supertools card "
+                                    "and record keep or reroll beside each shot")
+    k.add_argument("png", nargs="*", help="the shots the card was about (default: the "
+                                          "entity's own pictures, matched by pinned bytes)")
+    k.add_argument("--source", required=True, help="the card's source, abu-shot-<entity>")
+    k.add_argument("--universe", default=None)
+    k.add_argument("--entity", default=None)
+    k.add_argument("--json", action="store_true")
+
     a = ap.parse_args(argv)
     return {"board": cmd_board, "served": cmd_served, "tap": cmd_tap,
-            "status": cmd_status}[a.cmd](a)
+            "status": cmd_status, "take": cmd_take}[a.cmd](a)
 
 
 if __name__ == "__main__":

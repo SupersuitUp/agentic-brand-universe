@@ -135,5 +135,48 @@ class ThePendingRecord(unittest.TestCase):
             display.pending("preview")
 
 
+
+class TheSupertoolsChannel(unittest.TestCase):
+    """Issue 70: on a machine whose Supersuit has the next-human-action store, a shot board is
+    a Supertools choice card, the same surface as every other choice the operator makes."""
+
+    def _cache(self, root, files):
+        lib = pathlib.Path(root) / "9.1.0" / ".agents" / "lib"
+        lib.mkdir(parents=True, exist_ok=True)
+        for f in files:
+            (lib / f).write_text("// shape only")
+        return {"FREEDOM_CACHE_DIR": str(root), "ABU_NODE": "/bin/sh"}
+
+    def test_supertools_wins_when_installed(self):
+        with tempfile.TemporaryDirectory() as root:
+            env = self._cache(root, (display.LIB_FILE,) + display.SUPERTOOLS_FILES)
+            self.assertEqual(display.resolve_channel(env=env), (display.SUPERTOOLS, ""))
+        with tempfile.TemporaryDirectory() as root:
+            env = self._cache(root, (display.LIB_FILE,))
+            self.assertEqual(display.resolve_channel(env=env), (display.FRAPP, ""))
+        with tempfile.TemporaryDirectory() as root:
+            env = self._cache(root, ())
+            self.assertEqual(display.resolve_channel(env=env)[0], display.CARD)
+
+    def test_a_caller_that_cannot_draw_a_card_skips_it(self):
+        # The works board is a page of its own; it asks for the frapp or nothing.
+        with tempfile.TemporaryDirectory() as root:
+            env = self._cache(root, (display.LIB_FILE,) + display.SUPERTOOLS_FILES)
+            self.assertEqual(display.resolve_channel(env=env, allow=(display.FRAPP, display.CARD)),
+                             (display.FRAPP, ""))
+
+    def test_the_page_can_be_forced_over_the_card(self):
+        with tempfile.TemporaryDirectory() as root:
+            env = self._cache(root, (display.LIB_FILE,) + display.SUPERTOOLS_FILES)
+            env["ABU_DISPLAY_CHANNEL"] = "frapp"
+            self.assertEqual(display.resolve_channel(env=env), (display.FRAPP, ""))
+
+    def test_the_pending_record_carries_the_card_source(self):
+        rec = display.pending(display.SUPERTOOLS, source="abu-shot-hero")
+        self.assertEqual(rec["channel"], "supertools")
+        self.assertEqual(rec["source"], "abu-shot-hero")
+        self.assertFalse(rec["served"])
+
+
 if __name__ == "__main__":
     unittest.main()

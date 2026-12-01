@@ -45,6 +45,11 @@ with the reason it fell back, so a lock that rests on a filename says so forever
 found with a grep. A degrade that produced the same record as the real thing would be this
 whole gate's own failure mode, one level along.
 
+AND THE SUPERTOOLS CARD COMES FIRST (issue 70). When the newest Supersuit install holds its
+next-human-action store, a board is a normal Supertools choice card. Supersuit pins each
+picture by its sha256 when the card goes up and writes the answer to a closed record, which
+`seen.record_card_answer` reads. The order is supertools, frapp, card.
+
 WHAT THE FRAPP CHANNEL PROVES, EXACTLY. That the picture's bytes were delivered to the
 browser the operator answered from, at a named moment, hashed, and that the verdict arrived
 from that same page. It does not prove a human looked at the screen, and nothing can: eyes
@@ -57,9 +62,20 @@ import os
 import pathlib
 import shutil
 
+SUPERTOOLS = "supertools"
 FRAPP = "frapp"
 CARD = "card"
-CHANNELS = (FRAPP, CARD)
+# In the order `resolve_channel` prefers them (issue 70).
+CHANNELS = (SUPERTOOLS, FRAPP, CARD)
+
+# THE SUPERTOOLS CHANNEL (issue 70). On a machine whose Supersuit has the next-human-action
+# store, a shot board is a Supertools choice card (`present_choice_experience`, accept-or-reject
+# with one `singles` item per shot), the same surface as every other choice the operator makes.
+# Supersuit pins each picture at ask time as `exhibits/<sha256>.<ext>` and writes the answer to
+# `closed/<id>.json` with `via: "helm"`; `seen.record_card_answer` reads that record and checks
+# the pin against the file. These are the two store modules the channel needs, read through
+# node by `shot_board.py take`, never by guessing paths.
+SUPERTOOLS_FILES = ("recommended-actions.mjs", "recommended-action-media.mjs")
 
 # Where a Freedom install keeps its versioned libraries. Same location and same
 # newest-wins rule a scaffolded frapp resolves at ITS start; see `freedomLib()` in
@@ -127,15 +143,44 @@ def node(env=None) -> str | None:
     return shutil.which("node")
 
 
-def resolve_channel(env=None) -> tuple[str, str]:
+def supertools_lib(env=None) -> pathlib.Path | None:
+    """The `.agents/lib` folder of the newest install holding the Supertools store, or None.
+
+    Both modules must sit in ONE folder: a card raised by one version and read by another is
+    two stores' worth of assumptions about one file.
+    """
+    env = os.environ if env is None else env
+    found = [freedom_lib(f, env=env) for f in SUPERTOOLS_FILES]
+    if any(f is None for f in found) or len({f.parent for f in found}) != 1:
+        return None
+    return found[0].parent
+
+
+def watch_card(env=None) -> pathlib.Path | None:
+    """Supersuit's own `watch-card.sh`, beside the store it watches, or None."""
+    lib = supertools_lib(env)
+    if lib is None:
+        return None
+    p = lib.parent / "skills" / "run-a-review" / "scripts" / "watch-card.sh"
+    return p if p.is_file() else None
+
+
+def resolve_channel(env=None, allow=CHANNELS) -> tuple[str, str]:
     """`(channel, why)`: which surface this machine can put a picture on, and why not the other.
 
-    `why` is empty for the frapp channel and is the sentence the record carries for the card
-    channel, because a refusal or a caveat that only says no sends the reader looking for a
-    flag to turn the gate off.
+    The order is supertools, then frapp, then card (issue 70). `allow` narrows it for a caller
+    that cannot use every channel: the works board is a page of its own, so it asks for the
+    frapp or the card. `ABU_DISPLAY_CHANNEL=frapp` skips the Supertools card, and `=card`
+    forces the text card.
+
+    `why` is empty for the supertools and frapp channels and is the sentence the record
+    carries for the card channel, because a refusal or a caveat that only says no sends the
+    reader looking for a flag to turn the gate off.
     """
     env = os.environ if env is None else env
     forced = (env.get("ABU_DISPLAY_CHANNEL") or "").strip().lower()
+    if forced == FRAPP:
+        allow = tuple(c for c in allow if c != SUPERTOOLS)
     if forced == CARD:
         return CARD, ("ABU_DISPLAY_CHANNEL=card was set, so the board is a text card and the "
                       "art was not displayed by anything that can vouch for it.")
@@ -144,7 +189,10 @@ def resolve_channel(env=None) -> tuple[str, str]:
                       "is an AskUserQuestion card. Its preview is TEXT: it carries the path and "
                       "the checklist and cannot carry the picture. Nothing here has shown the "
                       "operator the art.")
-    if freedom_lib(env=env) is None:
+    # The card's answer is read through Supersuit's own store module, which is node too.
+    if SUPERTOOLS in allow and supertools_lib(env=env) is not None:
+        return SUPERTOOLS, ""
+    if FRAPP not in allow or freedom_lib(env=env) is None:
         return CARD, (f"no Freedom install on this machine (no {LIB_FILE} under "
                       f"{' or '.join(FREEDOM_CACHE_ROOTS)}), so there is no frapp to serve the picture and the "
                       f"board is an AskUserQuestion card. Its preview is TEXT: it carries the "
@@ -153,7 +201,8 @@ def resolve_channel(env=None) -> tuple[str, str]:
     return FRAPP, ""
 
 
-def pending(channel: str, why: str = "", on: str | None = None) -> dict:
+def pending(channel: str, why: str = "", on: str | None = None,
+            source: str | None = None) -> dict:
     """The display record a board is stamped with BEFORE anything has been served.
 
     `served` is false here in both channels and stays false forever in the card one. On the
@@ -166,4 +215,8 @@ def pending(channel: str, why: str = "", on: str | None = None) -> dict:
     rec = {"channel": channel, "served": False, "on": on or _now()}
     if why:
         rec["why"] = why
+    # The Supertools card's source slug: its closed record is keyed `ask:<source>`, which is
+    # how `seen.record_card_answer` knows an answer is about THIS board.
+    if source:
+        rec["source"] = source
     return rec

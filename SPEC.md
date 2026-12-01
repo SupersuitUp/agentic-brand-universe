@@ -1454,6 +1454,46 @@ deliberately small and deliberately true, and the sentence after it is the hones
 is the strongest thing a machine can know about a look, and it is strictly stronger than a
 filename.
 
+**THE SUPERTOOLS CARD IS THE FIRST CHANNEL (issue 70).** There are three channels now, and
+`display.resolve_channel` tries them in this order: `supertools`, `frapp`, `card`. The
+`supertools` channel is used when the newest Supersuit install holds its next-human-action
+store (`recommended-actions.mjs` and `recommended-action-media.mjs`). The board is then a
+normal Supertools choice card, the same surface as every other choice the operator makes:
+
+- `shot_board.py board` stamps each sidecar with `channel: "supertools"` and
+  `source: "abu-shot-<entity>"`. It prints the `present_choice_experience` request
+  (`accept-or-reject`, one `singles` item per shot) and the `watch-card.sh <source>` line
+  that wakes the session when the operator answers. It starts no page.
+- Supersuit pins each picture when the card goes up, as `exhibits/<sha256>.<ext>`. The tap
+  closes the card to `closed/<id>.json` with `answer`, `answeredAt` and `via`.
+- `shot_board.py take --source <source>` reads that closed record through Supersuit's own
+  store module, never by path. `seen.record_card_answer` records a kept shot as `keep` and
+  a dropped one as `reroll`, with the operator's words as the reason, else the card's id.
+  When ABU never composed a board for the shot, `take` composes it from the closed record,
+  with the card's own raise time.
+
+The refusals: no closed record, a card still open or retired, a key that is not
+`ask:<source>`, an answer with `via` other than `"helm"`, a card that did not ask about the
+shot, and a pinned sha256 whose first 16 hex differ from the file's digest. A plain `tap
+--verdict keep` on a supertools board is refused, and `seen_problem` refuses a `keep` there
+that carries no card record. `reroll` stays open by hand, because it is the safe direction.
+
+The record:
+
+    "seen": {"verdict": "keep", "digest": "8f0f...",
+             "board": {"display": {"channel": "supertools", "source": "abu-shot-hero",
+                                   "pinned": ".../exhibits/8f0f...png"}},
+             "card": {"id": "...", "key": "ask:abu-shot-hero", "via": "helm",
+                      "answeredAt": "...", "exhibit": "...", "record": ".../closed/<id>.json"}}
+
+What it proves: the card held these exact bytes, and the answer was given on the Helm. It
+does not prove the phone fetched the picture, because Supertools writes no serve receipt for
+an exhibit yet. `via` is a string that an agent could also write, which is the same strength
+as the frapp's `served` call; the record names the closed file, so a forgery leaves a named
+trail. The frapp board stays as the fallback for a machine without Supertools, and its taps
+are now announced on the shared bus (kind `judged`), so it wakes the session too. The works
+board keeps the frapp or the card for now (`resolve_channel(allow=...)`).
+
 **A CONTACT SHEET THAT DOES NOT COVER ITS BATCH IS A LIE (v0.49).** `shoot-references`'s
 SHOW THE OPERATOR EVERY SHOT gate told its reader that `contact_sheet.py` "already refuses a
 partial one, so a short sheet cannot read as everything I rendered". The script refused a
