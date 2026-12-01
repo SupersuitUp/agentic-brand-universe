@@ -1,4 +1,4 @@
-## 2026-11-30: the shot board is a Supertools card (issue 70, unreleased)
+## 2026-11-30: the shot board is a Supertools card (issue 70, unreleased) (v1.52.0)
 
 - 2026-11-30, branch feat/shot-board-supertools: a third display channel, `supertools`, comes first when Supersuit's next-human-action store is installed (then frapp, then card). `shot_board.py board` stamps each shot and prints the `present_choice_experience` request (accept-or-reject, one singles item per shot, source abu-shot-<entity>) and the watch-card.sh wake line. It starts no page.
 - New verb `shot_board.py take --source <s>` reads the closed card through Supersuit's store module (`scripts/supertools_card.mjs`) and calls the new `seen.record_card_answer`. Kept is keep. Left unlit is reroll, with the operator's words or the card id as the reason. It composes the board from the closed record when ABU never made one.
