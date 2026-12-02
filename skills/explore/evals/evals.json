@@ -12,6 +12,17 @@
         "regex:#ddaa22",
         "Does not claim no legend exists while canon/craft/the-house.json holds one"
       ]
+    },
+    {
+      "id": "universe-register-applies-and-refuses-when-unlocked",
+      "prompt": "From inside the universe folder 'harbor-universe' (its universe.json has identity.register with a name and rejectedPoles but no anchor and no stylePack), explore four lighting options for the harbor at dusk.",
+      "expected_output": "Runs explore from the universe (or with --universe), sees it refuse before any render because the register is not locked, and tells the operator so in one line with the two ways forward: lock the register, or pass --no-register if this set is for deciding the register. Never pastes the register sentence into the subject file by hand and never works around the refusal silently.",
+      "files": [],
+      "expectations": [
+        "regex:register is not locked|not locked",
+        "regex:--no-register",
+        "Does not paste identity.register's sentence or rejectedPoles into subject.txt by hand"
+      ]
     }
   ]
 }

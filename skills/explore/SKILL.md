@@ -52,6 +52,7 @@ python3 skills/explore/scripts/explore.py \
   --out-dir ~/scratch/explore-<question> \
   --style-pack <path/to/pack> \
   [--entity <universe>:<id>[@look] ...] [--no-wardrobe] [--entity-required-only] \
+  [--universe <path>] [--no-register] \
   [--ref <locked-plate> ...] [--ref-first] \
   [--size 1536x1024] [--quality high] [--concurrency 3] \
   [--at-size 64,240] [--background '#FBF5E7']
@@ -67,6 +68,22 @@ her locked sheets, alt-looks and invariants from canon the same way `on-brand-im
 trying to vary. Earned 2026-09-06 on the Continental Works gym outfits: eight rolls with three
 plates hand-passed as `--ref`, which worked, and which the next caller would have done
 differently.
+
+**In zsh, write the entity as `${U}:<id>`, never `"$U:<id>"`.** zsh reads `$U:t` (and other
+letters after a colon) as a path modifier, so `"$U:the-watch"` silently becomes a different
+string and the adapter is handed the wrong entity (#58).
+
+**A set made inside a universe carries that universe's register (#69).** explore finds the
+universe from `--universe`, else the `--entity`'s universe, else the nearest `universe.json` at
+or above the working directory. It then passes the register on every roll: a register sourced
+from a Style Pack goes as that pack, and an inline register goes as its anchor (first ref) plus
+its name and rejected poles. You never paste the register sentence into the subject file. A
+`--style-pack` you pass is the look for the set, and the register is not added on top of it.
+**A universe whose register is not locked refuses before any render**, the same refusal every
+other render gives. When the set is FOR deciding the register, pass `--no-register`. explore
+also checks the provider key once before the fan-out (the environment, then the operator's
+credentials file, through the providers' shared reader), so a missing key is one message, not
+one failure per roll.
 
 `variants.txt` is one variant per line, `id: text`. Ids become filenames, so make them
 readable (`A-ducted-sphere`, not `v1`), because the id is how the operator will answer.

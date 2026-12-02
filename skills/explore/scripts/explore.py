@@ -11,9 +11,99 @@ study, so the operator's eye has nothing else to explain a difference by.
 variants.txt: one variant per line, "id: text". Blank lines and # comments ignored.
 Each render = subject + variant text. Nothing else changes between rolls.
 """
-import argparse, concurrent.futures as cf, os, pathlib, subprocess, sys
+import argparse, concurrent.futures as cf, json, os, pathlib, subprocess, sys
 
+ROOT = pathlib.Path(__file__).resolve().parents[2].parent
 GEN = pathlib.Path(__file__).resolve().parents[2] / "on-brand-image" / "scripts" / "generate.py"
+
+
+def find_universe(explicit=None, entities=(), cwd=None):
+    """The universe this fan-out renders in, or None. Issue #69.
+
+    Until 2026-12-02 explore knew a universe only through `--entity`, so a set with no entity
+    rendered outside every universe's register: a universe whose register was not yet blessed
+    got four renders anyway, and its register sentence had to be pasted into the subject file.
+
+    Order: `--universe` (refuses if it holds no universe.json), then the first `--entity`'s
+    universe, then the nearest universe.json at or above the working directory. An entity or
+    working directory that is not a universe on disk is not an error; it simply names none.
+    """
+    if explicit:
+        u = pathlib.Path(os.path.expanduser(explicit)).resolve()
+        if not (u / "universe.json").exists():
+            sys.exit(f"[explore] --universe {explicit}: no universe.json there")
+        return u
+    for e in entities or ():
+        u = pathlib.Path(os.path.expanduser(e.split(":", 1)[0]))
+        if (u / "universe.json").exists():
+            return u.resolve()
+    here = pathlib.Path(cwd or os.getcwd()).resolve()
+    for c in [here, *here.parents]:
+        if (c / "universe.json").exists():
+            return c
+    return None
+
+
+def universe_register(uroot):
+    """`identity.register` as a render passes it, through the engine's ONE reader.
+
+    Returns `(register, None)` or `(None, why)`. The register-not-locked refusal is the same
+    one compose-spread and cover give, because they all read `agenticstory.register`.
+    """
+    eng = str(ROOT / "engine")
+    if eng not in sys.path:
+        sys.path.insert(0, eng)
+    from agenticstory.register import render_register, RegisterError, pack_dir
+    try:
+        uni = json.loads((uroot / "universe.json").read_text())
+    except (OSError, ValueError) as e:
+        return None, f"{uroot / 'universe.json'} is not readable JSON ({e})"
+    try:
+        reg = render_register(uroot, uni)
+    except RegisterError as e:
+        return None, str(e)
+    if reg.get("pack"):
+        reg["packDir"] = str((uroot / pack_dir(reg["pack"])).resolve())
+    return reg, None
+
+
+def register_args(uroot, reg, has_style_pack):
+    """`(extra generate.py args, extra prompt text)` that put the register on a roll.
+
+    A register sourced from a Style Pack is passed AS that pack, so the adapter applies its
+    style line, its rejected poles and its anchor first, exactly as on-brand-image does. An
+    inline register passes its anchor as the first ref and its name and rejected poles as
+    words. A caller's own `--style-pack` is the look for this set and wins: the register is
+    then not added on top of it.
+    """
+    if has_style_pack:
+        return [], ""
+    if reg.get("packDir"):
+        return ["--style-pack", reg["packDir"]], ""
+    args = ["--ref", str((uroot / reg["anchor"]).resolve())]
+    words = []
+    if reg.get("name"):
+        words.append(str(reg["name"]).strip())
+    poles = [str(x) for x in (reg.get("rejectedPoles") or []) if x]
+    if poles:
+        words.append("Do NOT render it in any of these styles: " + ", ".join(poles) + ".")
+    return args, " ".join(w for w in words if w)
+
+
+def key_problem(model):
+    """None when the provider's key can be found, else the message saying where to put it.
+
+    Checked ONCE before the fan-out (issue #69): the first run started four renders that all
+    failed, each only saying the key was missing. Reads through the providers' shared reader,
+    so the credentials file counts, and never prints the value.
+    """
+    shared = str(ROOT / "providers" / "_shared")
+    if shared not in sys.path:
+        sys.path.insert(0, shared)
+    from credentials import missing_message, resolve_key
+    name = "GEMINI_API_KEY" if (model or "").startswith("nano") else "OPENAI_API_KEY"
+    value, _source = resolve_key(name)
+    return None if value else missing_message(name)
 
 def parse_variants(path):
     out = []
@@ -119,6 +209,15 @@ def main():
                         "(longest edge, e.g. 64,240), the way the surface will show them")
     p.add_argument("--background", default=None, metavar="#RRGGBB",
                    help="the surface's ground colour for both sheets, e.g. '#FBF5E7'")
+    # THE UNIVERSE'S REGISTER (issue #69). A set made inside a universe carries its register,
+    # and a universe whose register is not locked refuses, the same as every other render.
+    p.add_argument("--universe", default=None, metavar="PATH",
+                   help="the universe to render in; its identity.register is applied to every "
+                        "roll. Default: the --entity's universe, else the nearest universe.json "
+                        "at or above the working directory")
+    p.add_argument("--no-register", action="store_true",
+                   help="render without the universe's register, e.g. when the set is FOR "
+                        "deciding the register.")
     p.add_argument("--dry-run", action="store_true")
     a = p.parse_args()
 
@@ -126,15 +225,36 @@ def main():
         sys.exit(f"provider adapter not found at {GEN}")
     subject = pathlib.Path(a.subject_file).read_text().strip()
     variants = parse_variants(a.variants)
+
+    uroot = find_universe(a.universe, a.entity)
+    reg_args, reg_words = [], ""
+    if uroot and not a.no_register:
+        reg, why = universe_register(uroot)
+        if why:
+            sys.exit(f"[explore] refused before any render: {uroot.name}'s register is not "
+                     f"locked.\n  {why}\n  Lock the register first, or pass --no-register if "
+                     f"this set is for deciding it.")
+        reg_args, reg_words = register_args(uroot, reg, bool(a.style_pack))
+        print(f"[explore] universe {uroot.name}: register applied to every roll"
+              + (" (your --style-pack is the look)" if a.style_pack else ""))
+    elif uroot:
+        print(f"[explore] universe {uroot.name}: --no-register, rendering outside its register")
+
+    if not a.dry_run:
+        problem = key_problem(a.model)
+        if problem:
+            sys.exit(f"[explore] refused before any render.\n{problem}")
+
     out = pathlib.Path(os.path.expanduser(a.out_dir)); out.mkdir(parents=True, exist_ok=True)
 
     jobs = []
     for vid, text in variants:
         ptxt = out / f"{vid}.prompt.txt"
-        ptxt.write_text(f"{subject} {text}\n")
+        ptxt.write_text(" ".join(x for x in (subject, text, reg_words) if x) + "\n")
         cmd = ["python3", str(GEN), "--out", str(out / f"{vid}.png"),
                "--prompt-file", str(ptxt), "--size", a.size, "--quality", a.quality, "--no-open"]
         if a.model: cmd += ["--model", a.model]
+        cmd += reg_args
         if a.style_pack: cmd += ["--style-pack", os.path.expanduser(a.style_pack)]
         if a.use: cmd += ["--use", a.use]
         for r in a.ref: cmd += ["--ref", os.path.expanduser(r)]
@@ -206,7 +326,7 @@ def main():
     # It is best-effort and never fails the run: the rolls are the deliverable, cost money and are
     # not reproducible, and a board is a courtesy on top of them.
     na = pathlib.Path(__file__).resolve().parents[2] / "abu" / "scripts" / "next_actions.py"
-    uni = next((e.split(":", 1)[0] for e in a.entity), None) if a.entity else None
+    uni = str(uroot) if uroot else None
     if na.exists() and uni:
         subprocess.call(["python3", str(na), os.path.expanduser(uni), "--after", "explore"])
 

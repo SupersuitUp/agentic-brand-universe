@@ -6,6 +6,8 @@ one differently. The fix is a passthrough: --entity, --entity-required-only and 
 generate.py, which already resolves sheets, alt-looks and invariants from canon. These tests run the
 script in --dry-run, which spends nothing and prints the exact commands it would run.
 """
+import json
+import os
 import pathlib
 import subprocess
 import sys
@@ -176,6 +178,106 @@ class UseReachesEveryRoll(unittest.TestCase):
 
     def test_no_use_adds_nothing(self):
         self.assertNotIn("--use", dry_run([]).stdout)
+
+
+class TheUniverseRegisterReachesEveryRoll(unittest.TestCase):
+    """Issue #69: explore rendered outside the universe's register.
+
+    A set made inside a universe whose register was not blessed rendered anyway, because explore
+    passed no universe unless an entity was given. The register sentence and its rejected looks
+    were pasted into the subject file by hand. And a missing key was found four times, once per
+    roll, instead of once before the fan-out.
+    """
+
+    def universe(self, d, register):
+        u = d / "uni"
+        (u / "reference" / "style" / "my-pack").mkdir(parents=True)
+        (u / "reference" / "style" / "my-pack" / "a.png").write_bytes(b"x")
+        (u / "reference" / "style" / "my-pack" / "pack.json").write_text(
+            json.dumps({"id": "my-pack", "anchor": "a.png", "refs": ["a.png"]}))
+        (u / "reference" / "anchor.png").write_bytes(b"x")
+        (u / "universe.json").write_text(json.dumps({"identity": {"register": register}}))
+        return u
+
+    def run_in(self, d, extra, env=None, dry=True):
+        (d / "subject.txt").write_text("SUBJECT.\n")
+        (d / "variants.txt").write_text("a-one: first\nb-two: second\n")
+        cmd = [sys.executable, str(SCRIPT), "--subject-file", str(d / "subject.txt"),
+               "--variants", str(d / "variants.txt"), "--out-dir", str(d / "out")] + extra
+        if dry:
+            cmd.append("--dry-run")
+        return subprocess.run(cmd, capture_output=True, text=True, cwd=str(d), env=env)
+
+    def test_an_unlocked_register_refuses_before_any_render(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = pathlib.Path(td)
+            u = self.universe(d, {"name": "not yet"})
+            r = self.run_in(d, ["--universe", str(u)])
+            self.assertNotEqual(r.returncode, 0, r.stdout)
+            self.assertIn("register is not locked", r.stderr)
+            self.assertNotIn("a-one:", r.stdout)
+
+    def test_the_working_directory_names_the_universe(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = pathlib.Path(td)
+            self.universe(d, {"name": "not yet"})
+            r = self.run_in(d / "uni", [])
+            self.assertNotEqual(r.returncode, 0, r.stdout)
+            self.assertIn("register is not locked", r.stderr)
+
+    def test_no_register_renders_outside_it(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = pathlib.Path(td)
+            u = self.universe(d, {})
+            r = self.run_in(d, ["--universe", str(u), "--no-register"])
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertIn("a-one:", r.stdout)
+
+    def test_an_inline_register_passes_its_anchor_and_poles(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = pathlib.Path(td)
+            u = self.universe(d, {"anchor": "reference/anchor.png", "name": "Soft ink.",
+                                  "rejectedPoles": ["photoreal", "3D render"]})
+            r = self.run_in(d, ["--universe", str(u)])
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            anchor = str((u / "reference" / "anchor.png").resolve())
+            rolls = [l for l in r.stdout.splitlines() if l.strip().startswith(("a-one:", "b-two:"))]
+            self.assertEqual(len(rolls), 2)
+            for l in rolls:
+                self.assertIn(f"--ref {anchor}", l)
+            words = (d / "out" / "a-one.prompt.txt").read_text()
+            self.assertIn("Soft ink.", words)
+            self.assertIn("photoreal, 3D render", words)
+
+    def test_a_pack_register_passes_the_pack(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = pathlib.Path(td)
+            u = self.universe(d, {"stylePack": "my-pack"})
+            r = self.run_in(d, ["--universe", str(u)])
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            pack = str((u / "reference" / "style" / "my-pack").resolve())
+            self.assertIn(f"--style-pack {pack}", r.stdout)
+
+    def test_a_callers_style_pack_is_the_look(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = pathlib.Path(td)
+            u = self.universe(d, {"anchor": "reference/anchor.png"})
+            r = self.run_in(d, ["--universe", str(u), "--style-pack", "/p"])
+            self.assertEqual(r.returncode, 0, r.stdout + r.stderr)
+            self.assertNotIn("anchor.png", r.stdout)
+            self.assertIn("--style-pack /p", r.stdout)
+
+    def test_a_missing_key_refuses_once_before_the_fan_out(self):
+        with tempfile.TemporaryDirectory() as td:
+            d = pathlib.Path(td)
+            env = {k: v for k, v in os.environ.items()
+                   if k not in ("OPENAI_API_KEY", "GEMINI_API_KEY")}
+            env["ABU_CREDENTIALS_FILE"] = str(d / "no-such-credentials.env")
+            r = self.run_in(d, [], env=env, dry=False)
+            self.assertNotEqual(r.returncode, 0, r.stdout)
+            self.assertIn("OPENAI_API_KEY is not set", r.stderr)
+            self.assertFalse((d / "out").exists(), "no roll may start without a key")
+
 
 if __name__ == "__main__":
     unittest.main()

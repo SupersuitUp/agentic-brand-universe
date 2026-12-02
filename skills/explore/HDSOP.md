@@ -153,3 +153,4 @@ that violates it looks exactly like a good set until the operator cannot answer.
 | Version | Date | Changes |
 |---|---|---|
 | 0.1 | 2026-09-14 | Written from the skill file, read rather than recalled. |
+| 0.2 | 2026-12-02 | explore applies the universe's register on every roll, refuses an unlocked register (`--no-register` to decide one), and checks the provider key once before the fan-out (#69); zsh `${U}:id` note (#58). |
