@@ -3154,6 +3154,9 @@ so the later file used to replace the earlier one silently. The shape:
 {
   "id": "brand-kit", "kind": "kit", "name": "...", "summary": "...",
   "tokensFrom": "canon/craft/the-ascent.json#tokens",   // optional: the map a recipe's tokens name
+  "surfacePalettes": {                                   // optional: a product surface's own generated theme
+    "supertools": { "from": ["generators/maison-roles/out/maison-roles.json"], "note": "why" }
+  },
   "pieces": [{
     "id": "selection-ring",                 // kebab-case
     "name": "The selection ring",
@@ -3213,6 +3216,19 @@ colours in sentences to refuse them ("never the system blue #007AFF") or to reme
 value, and until 2026-10-14 those sentences put the refused colour on the palette. A new colour is decided in
 canon first, never typed into a surface. `--no-palette` skips it. The exit-2 case is now "no no-go
 declares a detector AND no kit names a `tokensFrom`".
+
+**A surface can wear its own palette: `--surface <name>` (2026-12-08).** `tokensFrom` is the house
+palette, and a product surface often wears a theme a generator computes from it instead (a roles
+table, a brand-theme record): mixes of the tokens, and a few values a person approved that no token
+carries. A kit names those files per surface in `surfacePalettes.<name>.from`, and `check-kit ...
+--surface <name>` adds every colour VALUE in them (read the same way as `tokensFrom`: a `hex` value
+or a bare hex string, never a hex in prose) to the palette for that run only. Without `--surface`
+the palette is the house tokens alone, so a site is never let off by another surface's theme. An
+unknown surface is exit 2 and names the surfaces the kits declare; `validate` refuses an entry with
+no `from` list or a file that does not exist or is not JSON. Earned on ContinentalWorks/supertools-
+template#285: the Pluma glow's five hues moved from hand-written CSS into the product roles table
+Supertools is generated from, and check-kit still called them off-palette, because the only
+palette it knew was the house's.
 
 **`--added <range>` judges only what a change adds.** It keeps the hits on lines the git range adds
 (`origin/main..HEAD`) in the repos the paths live in, so a surface carrying old debt can still ship

@@ -256,6 +256,54 @@ class KitTest(unittest.TestCase):
         self.assertIn("OFF-PALETTE #0F5A70", got, "a superseded value quoted in a token's role is not a token")
         self.assertNotIn("ok.css", got, "token hexes, a derived hex, a bare hex value and white still pass")
 
+    # ---- a surface's own palette (v0.6x): a product surface wears a generated theme, not the house tokens ----
+    def _roles_surface(self):
+        """A product theme a generator computes (here a roles table), named by the kit as one surface's palette."""
+        gen = self.dir / "generators" / "roles" / "out"; gen.mkdir(parents=True)
+        (gen / "roles.json").write_text(json.dumps({
+            "tokens": {"lantern": "#FFB661"},
+            "day": {"pluma": {"css": "#8A4B10", "hex": "#8A4B10", "recipe": {"approved": "#8A4B10"}},
+                    "plumaGlow": {"css": "color-mix(in srgb, #8A4B10 40%, #FFB661)", "hex": "#CA8946"},
+                    "note": {"hex": "the old rose was #EE0000 until 2026-12-01"}}}))
+        site = self.dir / "tools"; site.mkdir()
+        (site / "styles.css").write_text(":root{--pluma:#8a4b10;--glow:color-mix(in srgb, #8a4b10 40%, #ffb661)}\n"
+                                         ".x{color:#105971}\n.y{border-color:#ee0000}\n")
+        return site
+
+    def test_a_surface_palette_is_the_house_tokens_plus_the_theme_the_kit_names_for_it(self):
+        """supertools-template#285, 2026-12-08: the Pluma glow's hues moved out of Supertools' hand-written CSS into
+        the product roles table its generator computes, and check-kit still called them off-palette, because the only
+        palette it knew was the house tokens (`tokensFrom`). A kit now names, per surface, the generated theme that
+        surface wears; `--surface` adds it to the palette for that run only."""
+        site = self._roles_surface()
+        (self.dir / "canon" / "craft" / "brand-kit.json").write_text(json.dumps(kit(surfacePalettes={
+            "tools": {"from": ["generators/roles/out/roles.json"], "note": "the product theme"}})))
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["check-kit", str(self.dir), str(site)]), 1)
+        self.assertIn("OFF-PALETTE #8A4B10", out.getvalue(), "without --surface the palette is the house tokens only")
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["check-kit", str(self.dir), str(site), "--surface", "tools"]), 1)
+        got = out.getvalue()
+        self.assertNotIn("#8A4B10", got, "a role's hex in the surface's theme is on its palette")
+        self.assertNotIn("#FFB661", got, "a token of the surface's theme is on its palette")
+        self.assertNotIn("#105971", got, "the house tokens still pass on a surface")
+        self.assertIn("OFF-PALETTE #EE0000", got, "a hex inside a sentence of the theme is still not a colour of it")
+
+    def test_an_unknown_surface_is_refused_and_names_the_known_ones(self):
+        site = self._roles_surface()
+        (self.dir / "canon" / "craft" / "brand-kit.json").write_text(json.dumps(kit(surfacePalettes={
+            "tools": {"from": ["generators/roles/out/roles.json"]}})))
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["check-kit", str(self.dir), str(site), "--surface", "nope"]), 2)
+        self.assertIn("tools", out.getvalue())
+
+    def test_a_surface_palette_must_name_files_that_exist(self):
+        self.assertTrue(any("surfacePalettes" in p and "missing.json" in p for p in self.problems(
+            kit(surfacePalettes={"tools": {"from": ["generators/missing.json"]}}))))
+        self.assertTrue(any("surfacePalettes" in p for p in self.problems(kit(surfacePalettes={"tools": {"from": []}}))))
+        self._roles_surface()
+        self.assertEqual(self.problems(kit(surfacePalettes={"tools": {"from": ["generators/roles/out/roles.json"]}})), [])
+
     def _git(self, repo, *a):
         import subprocess
         subprocess.run(["git", "-C", str(repo), *a], check=True, capture_output=True)
