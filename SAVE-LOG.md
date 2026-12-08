@@ -1,3 +1,7 @@
+## 2026-12-08: check-kit --surface, a surface's own palette (unreleased)
+
+- 2026-12-08 — a kit names a product surface's generated theme in `surfacePalettes.<name>.from`, and `abu check-kit ... --surface <name>` adds its colour values to the palette for that run; validate refuses a missing or non-JSON file. The Pluma glow's hues moved into Supertools' roles table (supertools-template#285) and still read as off-palette, because the house tokens were the only palette. Test: engine/tests/test_kit.py.
+
 ## 2026-11-30: the shot board is a Supertools card (issue 70, unreleased) (v1.52.0)
 
 - 2026-11-30, branch feat/shot-board-supertools: a third display channel, `supertools`, comes first when Supersuit's next-human-action store is installed (then frapp, then card). `shot_board.py board` stamps each shot and prints the `present_choice_experience` request (accept-or-reject, one singles item per shot, source abu-shot-<entity>) and the watch-card.sh wake line. It starts no page.

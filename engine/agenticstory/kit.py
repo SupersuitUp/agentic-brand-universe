@@ -31,7 +31,8 @@ no-go becomes a refusal rather than a remembered preference (`abu check-kit`).
 And `off_palette` (2026-10-14): every colour literal in a surface's source that the
 universe's token file does not hold. The palette is every colour VALUE in the file a kit's
 `tokensFrom` names (the tokens and whatever the record derives from them, never a hex quoted in
-prose, which is usually a colour the record refuses) plus white, so a new
+prose, which is usually a colour the record refuses) plus white, and, for `--surface`, the generated
+theme a kit's `surfacePalettes` names for that surface (2026-12-08), so a new
 colour is a decision made in canon first, never typed into a surface. And `added_lines`, which lets
 a gate judge only what a change ADDS, so a surface carrying old debt can still ship clean work:
 Gary, 2026-10-14, "The cw plugin should have a guard for pushing any cw surface without consulting
@@ -214,6 +215,7 @@ def validate_kits(root: Path, craft: dict) -> list[str]:
                 out.append(f"kit {kid}: tokensFrom {why or 'does not name a map of tokens'}")
             else:
                 token_map = val
+        out += _check_surface_palettes(root, kid, k.get("surfacePalettes"))
         for kind, items in (("piece", pieces), ("no-go", nogos)):
             for i, it in enumerate(items):
                 if not isinstance(it, dict):
@@ -393,7 +395,46 @@ def colour_values(node: Any) -> set[str]:
     return out
 
 
-def palette(root: Path, craft: dict) -> set[str] | None:
+def _check_surface_palettes(root: Path, kid: str, sp: Any) -> list[str]:
+    """`surfacePalettes`: {<surface>: {"from": [<file>...], "note"?}}. Each file must exist and parse."""
+    if sp is None:
+        return []
+    if not isinstance(sp, dict):
+        return [f"kit {kid}: surfacePalettes must be an object of surface -> {{from: [files]}}"]
+    out = []
+    for name, entry in sp.items():
+        files = entry.get("from") if isinstance(entry, dict) else None
+        if not isinstance(files, list) or not files or not all(isinstance(f, str) and f.strip() for f in files):
+            out.append(f"kit {kid}: surfacePalettes.{name} needs 'from', a non-empty list of files")
+            continue
+        for f in files:
+            path = root / f.partition("#")[0]
+            try:
+                json.loads(path.read_text(errors="replace"))
+            except OSError:
+                out.append(f"kit {kid}: surfacePalettes.{name} names {f}, which does not exist")
+            except ValueError:
+                out.append(f"kit {kid}: surfacePalettes.{name} names {f}, which is not JSON")
+    return out
+
+
+def surfaces(craft: dict) -> dict[str, list[str]]:
+    """Every surface a kit names a palette for, and the files that palette reads."""
+    out: dict[str, list[str]] = {}
+    for k in kits(craft):
+        sp = k.get("surfacePalettes")
+        if isinstance(sp, dict):
+            for name, entry in sp.items():
+                if isinstance(entry, dict) and isinstance(entry.get("from"), list):
+                    out.setdefault(name, []).extend(f for f in entry["from"] if isinstance(f, str))
+    return out
+
+
+class UnknownSurface(ValueError):
+    pass
+
+
+def palette(root: Path, craft: dict, surface: str | None = None) -> set[str] | None:
     """Every colour the universe declares: each colour VALUE in each kit's `tokensFrom` file
     (its tokens, and whatever the record derives from them as a `hex`), plus white.
 
@@ -401,9 +442,21 @@ def palette(root: Path, craft: dict) -> set[str] | None:
     tokens (the Ascent's `surfaces.frapp.derived`, each with the mix that produces it), and those
     are decisions made in canon. What never counts is a hex written inside a sentence.
 
-    None when no kit names a `tokensFrom`, which means the universe has not said what its colours
-    are and there is nothing to hold a surface to."""
+    With `surface`, also every colour value in the files a kit's `surfacePalettes.<surface>.from`
+    names: the generated theme that one product surface wears (a roles table, a brand-theme record),
+    so a colour that surface reads from its theme is on ITS palette and on no other surface's.
+    Earned 2026-12-08 (ContinentalWorks/supertools-template#285): the Pluma glow's hues moved into
+    the product roles table Supertools is generated from, and the house tokens alone still called
+    them off-palette. Raises UnknownSurface when no kit names that surface.
+
+    None when no kit names a `tokensFrom` (and no surface was asked for), which means the universe
+    has not said what its colours are and there is nothing to hold a surface to."""
     files = {str(k["tokensFrom"]).partition("#")[0] for k in kits(craft) if isinstance(k.get("tokensFrom"), str)}
+    if surface is not None:
+        known = surfaces(craft)
+        if surface not in known:
+            raise UnknownSurface(surface)
+        files |= {f.partition("#")[0] for f in known[surface]}
     if not files:
         return None
     out = set(ALWAYS)

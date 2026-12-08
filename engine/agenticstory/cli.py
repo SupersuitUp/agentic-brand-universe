@@ -74,6 +74,7 @@ def build_parser() -> argparse.ArgumentParser:
     ck.add_argument("--json", action="store_true")
     ck.add_argument("--added", metavar="RANGE", help="judge only lines this git range adds (e.g. origin/main..HEAD)")
     ck.add_argument("--no-palette", action="store_true", help="skip the off-palette colour check")
+    ck.add_argument("--surface", metavar="NAME", help="also allow the colours of the generated theme a kit's surfacePalettes names for this surface (e.g. a product's roles table)")
     ck.add_argument("--baseline", metavar="FILE", help="tolerate the findings recorded in FILE (paths relative to the cwd); refuse anything new")
     ck.add_argument("--write-baseline", metavar="FILE", help="record every current finding in FILE and exit 0")
     ck.add_argument("--report", action="store_true", help="when something is refused, print a pre-filled GitHub issue carrying the findings and the rules they broke")
@@ -773,8 +774,14 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  no-go  {n.get('id'):34} instead: {n.get('instead') or '-'}")
         return 0
     if args.cmd == "check-kit":
-        from .kit import nogos, pieces_by_id, scan, palette, off_palette, added_lines, only_added, write_baseline, beyond_baseline, apply_waivers
-        allowed = None if args.no_palette else palette(Path(args.universe), store.craft)
+        from .kit import nogos, pieces_by_id, scan, palette, off_palette, added_lines, only_added, write_baseline, beyond_baseline, apply_waivers, surfaces, UnknownSurface
+        try:
+            allowed = None if args.no_palette else palette(Path(args.universe), store.craft, args.surface)
+        except UnknownSurface:
+            known = sorted(surfaces(store.craft))
+            print(f"check-kit: no kit names a palette for the surface '{args.surface}'"
+                  + (f"; the kits name: {', '.join(known)}" if known else "; no kit names any (add surfacePalettes to a kit)"))
+            return 2
         if not any(n.get("detect") for n in nogos(store.craft)) and allowed is None:
             print("check-kit: no no-go in this universe declares a detect pattern and no kit names a tokensFrom, so nothing can be checked")
             return 2
