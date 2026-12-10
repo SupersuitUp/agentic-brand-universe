@@ -162,6 +162,20 @@ class SeedTest(unittest.TestCase):
         roles = self.j("universe.json")["identity"]["surfaces"]["artifact-light"]["roles"]
         self.assertEqual(roles["accent"], "lightAccent")
 
+    def test_accent_text_keeps_the_exact_accent_for_marks(self):
+        # #66: the exact brand accent stays the accent token and the favicon tile; a surface's
+        # accent role (small text and links) reads accentText when the board derived one.
+        d = json.loads(json.dumps(D)); d["palette"]["accent"] = "#dc0000"; d["palette"]["accentText"] = "#e96161"
+        self.assertEqual(validate_direction(d), [])
+        self.run_seed(d)
+        tokens = self.j("canon/craft/palette.json")["tokens"]
+        self.assertEqual((tokens["accent"], tokens["accentText"]), ("#dc0000", "#e96161"))
+        roles = self.j("universe.json")["identity"]["surfaces"]["default"]["roles"]
+        self.assertEqual(roles["accent"], "accentText")
+        self.assertEqual(roles["mark"], "accent")
+        bad = json.loads(json.dumps(D)); bad["palette"]["accentText"] = "red"
+        self.assertTrue(any("palette.accentText" in e for e in validate_direction(bad)))
+
     def test_artifact_light_falls_back_to_accent_without_a_light_accent(self):
         self.run_seed()
         roles = self.j("universe.json")["identity"]["surfaces"]["artifact-light"]["roles"]

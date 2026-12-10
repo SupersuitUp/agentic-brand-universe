@@ -1,6 +1,6 @@
 """A brand "direction": the small JSON an exploration settles on, before it becomes a universe.
 
-Shape (see `abu seed`): name, concept, palette{ground,ink,accent[,lightGround,lightInk]},
+Shape (see `abu seed`): name, concept, palette{ground,ink,accent[,accentText,lightGround,lightInk,lightAccent]},
 type{display,body}, mark{kind: monogram|svg, ...}, sources[].
 """
 from __future__ import annotations
@@ -11,7 +11,7 @@ from pathlib import Path
 
 HEX = re.compile(r"^#(?:[0-9a-fA-F]{3}|[0-9a-fA-F]{6})$")
 REQUIRED_COLORS = ("ground", "ink", "accent")
-OPTIONAL_COLORS = ("lightGround", "lightInk", "lightAccent")
+OPTIONAL_COLORS = ("accentText", "lightGround", "lightInk", "lightAccent")
 
 
 def load_direction(path) -> dict:

@@ -3089,6 +3089,9 @@ says it, per surface, and the consumer reads roles only:
 ```
 
 - A token is a hex string or an object with `hex` (both shapes are in use; neither moves).
+- A surface may add a `mark` role: the exact brand accent for marks and fills, when `accent` names a lighter
+  token for small text (`abu seed` writes `accent: accentText, mark: accent` when the board derived one). It is
+  optional and not validated; a consumer that does not read it paints marks in `accent`.
 - A surface the declaration does not name falls back to `default`, which is therefore required.
 - Keys beginning `_` are comments.
 - **`validate` refuses** a missing file, a path that is not a map, a role that is missing or names

@@ -165,6 +165,10 @@ Each run writes `<name>.fixed.json` (the direction with its contrast-fixed palet
 so the canon and the board always agree. Read the board's footer: it names any contrast adjustment, any font
 that stood in, and any font it could not check. Look at every board before sending it.
 
+The accent is never moved: a brand red on a dark ground stays exact for the mark, the favicon and fills. When it
+reads under 4.5:1 as small text, the board adds `accentText`, a lighter value for labels and links, and says so.
+`abu seed` writes both tokens; a surface's `accent` role reads `accentText` and its `mark` role reads the exact accent.
+
 ## 7. Put the three side by side on their phone
 
 ```
