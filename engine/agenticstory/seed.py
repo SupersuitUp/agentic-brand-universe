@@ -151,7 +151,7 @@ def seed_universe(root, direction: dict, *, brief_md: str, board_png=None, mark_
         written.append(str(r))
 
     pal, typ = direction["palette"], direction["type"]
-    tokens = {k: pal[k] for k in ("ground", "ink", "accent", "lightGround", "lightInk", "lightAccent") if k in pal}
+    tokens = {k: pal[k] for k in ("ground", "ink", "accent", "accentText", "lightGround", "lightInk", "lightAccent") if k in pal}
     write("canon/craft/palette.json", json.dumps({
         "id": "palette", "kind": "register-rule",
         "summary": f"{direction['name']} palette: ground, ink and accent tokens a surface reads by role.",
@@ -171,7 +171,10 @@ def seed_universe(root, direction: dict, *, brief_md: str, board_png=None, mark_
     u = json.loads(manifest.read_text())
     ident = u.setdefault("identity", {})
     dark = {"tokens": "canon/craft/palette.json#tokens",
-            "roles": {"ground": "ground", "text": "ink", "accent": "accent"},
+            # The accent role is small text and links, so it reads accentText when the board derived one;
+            # `mark` then names the exact brand accent for marks and fills (#66).
+            "roles": {"ground": "ground", "text": "ink", "accent": "accent",
+                      **({"accent": "accentText", "mark": "accent"} if "accentText" in pal else {})},
             "display": typ["display"]}
     surfaces = {"default": dark, "artifact": dict(dark)}
     if "lightGround" in pal and "lightInk" in pal:

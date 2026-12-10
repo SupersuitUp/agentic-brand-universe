@@ -57,11 +57,38 @@ T("fixContrast leaves a sound palette alone", () => {
   assert.deepEqual(fixContrast(D).notes, []);
 });
 
-test("accent is lifted to 4.5:1 against ground", () => {
+test("a weak accent keeps its exact value and small accent text gets accentText at 4.5:1 (#66)", () => {
   const d = structuredClone(D); d.palette.accent = "#5a3a2a";
   const { direction, notes } = fixContrast(d);
-  assert.ok(ratio(direction.palette.accent, d.palette.ground) >= 4.5);
+  assert.equal(direction.palette.accent, "#5a3a2a", "the brand accent is never moved");
+  assert.ok(ratio(direction.palette.accentText, d.palette.ground) >= 4.5);
   assert.ok(notes.some((n) => n.startsWith("accent")));
+});
+
+test("the exact brand red holds on a dark ground; only small accent text is lighter (#66)", () => {
+  for (const ground of ["#252525", "#141414"]) {
+    const d = structuredClone(D); d.palette.ground = ground; d.palette.accent = "#dc0000";
+    const { direction, notes } = fixContrast(d);
+    assert.equal(direction.palette.accent, "#dc0000");
+    assert.notEqual(direction.palette.accentText, "#dc0000");
+    assert.ok(ratio(direction.palette.accentText, ground) >= 4.5);
+    assert.match(notes.find((n) => n.startsWith("accent")), /kept exact.*accentText/);
+  }
+  const ok = structuredClone(D);
+  assert.equal(fixContrast(ok).direction.palette.accentText, undefined, "a passing accent needs no second token");
+});
+
+test("the board paints small accent text in accentText and shows both swatches (#66)", () => {
+  const d = structuredClone(D); d.palette.ground = "#252525"; d.palette.accent = "#dc0000";
+  const { direction, notes } = fixContrast(d);
+  const html = boardHtml(direction, notes, "<svg/>");
+  assert.match(html, /--a:#dc0000/);
+  assert.match(html, new RegExp(`--at:${direction.palette.accentText}`));
+  assert.match(html, /\.card a\{color:var\(--at\)/);
+  assert.match(html, /Accent text/);
+  const plain = boardHtml(D, [], "<svg/>");
+  assert.match(plain, new RegExp(`--at:${D.palette.accent}`), "without accentText, small text uses the accent");
+  assert.doesNotMatch(plain, /Accent text/);
 });
 
 test("a lift that cannot reach its target says so", () => {

@@ -39,7 +39,7 @@ export function boardHtml(direction, notes = [], markSvg, standIns = [], uncheck
   const dispFam = `'${safeFamily(t.display)}', Georgia, serif`, bodyFam = `'${safeFamily(t.body)}', system-ui, sans-serif`;
   return `<!doctype html><html><head><meta charset="utf-8"><link rel="stylesheet" href="${gurl(t.display, t.body)}">
 <style>
-:root{--g:${p.ground};--i:${p.ink};--a:${p.accent}}
+:root{--g:${p.ground};--i:${p.ink};--a:${p.accent};--at:${p.accentText || p.accent}}
 *{box-sizing:border-box} html,body{margin:0;background:var(--g);color:var(--i);width:390px}
 body{font-family:${bodyFam};padding:28px 24px 36px;line-height:1.5}
 h1,.disp{font-family:${dispFam};font-weight:600}
@@ -51,14 +51,14 @@ h1{font-size:34px;line-height:1.1;margin:0 0 8px}
 .spec .d{font-family:${dispFam};font-size:32px;line-height:1.15;font-weight:600}.spec .b{font-size:16px;margin-top:6px}
 .marks{display:flex;align-items:flex-end;gap:18px}.m{display:inline-block}.m svg{width:100%;height:100%;display:block}
 .card{border:1px solid color-mix(in srgb,var(--i) 25%,transparent);border-radius:12px;padding:18px}
-.card .k{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--a);margin-bottom:6px}
+.card .k{font-size:11px;letter-spacing:.1em;text-transform:uppercase;color:var(--at);margin-bottom:6px}
 .card h2{font-family:${dispFam};font-size:22px;line-height:1.2;margin:0 0 10px}.card p{margin:0 0 10px;font-size:15px}
-.card a{color:var(--a);text-decoration:underline;text-underline-offset:3px}
+.card a{color:var(--at);text-decoration:underline;text-underline-offset:3px}
 .c{font-size:13px;opacity:.85}.note{font-size:12px;opacity:.7;margin-top:6px}
 </style></head><body>
 <h1>${esc(direction.name)}</h1><p class="concept">${esc(direction.concept || "")}</p>
 <div class="lbl">Palette</div>
-<div class="sws">${swatch("Ground", p.ground)}${swatch("Ink", p.ink)}${swatch("Accent", p.accent)}</div>
+<div class="sws">${swatch("Ground", p.ground)}${swatch("Ink", p.ink)}${swatch("Accent", p.accent)}${p.accentText ? swatch("Accent text", p.accentText) : ""}</div>
 ${p.lightGround ? `<div class="lbl">Light mode</div>
 <div class="sws">${swatch("Light ground", p.lightGround)}${swatch("Light ink", p.lightInk || p.ink)}${swatch("Light accent", p.lightAccent || p.accent)}</div>` : ""}
 <div class="lbl">Type</div>
@@ -70,7 +70,7 @@ ${p.lightGround ? `<div class="lbl">Light mode</div>
 <p>${esc(words.body)}</p>
 <p><a href="#">${esc(words.link)}</a></p></div>
 <div class="lbl">Contrast</div>
-<div class="c">text on ground ${r(p.ink, p.ground)}:1<br>accent on ground ${r(p.accent, p.ground)}:1${p.lightGround ? `<br>light accent on light ground ${r(p.lightAccent || p.accent, p.lightGround)}:1` : ""}</div>
+<div class="c">text on ground ${r(p.ink, p.ground)}:1<br>accent on ground ${r(p.accent, p.ground)}:1${p.accentText ? `<br>accent text on ground ${r(p.accentText, p.ground)}:1` : ""}${p.lightGround ? `<br>light accent on light ground ${r(p.lightAccent || p.accent, p.lightGround)}:1` : ""}</div>
 ${notes.map((n) => `<div class="note">Adjusted: ${esc(n)}</div>`).join("")}
 <div id="foot" class="note">${[...(placeholder ? [placeholder] : []), ...standIns.map((x) => `${esc(x.to)} stood in for ${esc(x.from)} (${esc(x.reason)})`), ...unchecked.map((f) => `could not check whether ${esc(f)} is on Google Fonts`)].join("<br>")}</div>
 </body></html>`;
