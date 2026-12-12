@@ -359,6 +359,53 @@ def _in_value_place(line: str, start: int) -> bool:
     return i < 0 or line[i] in _VALUE_LEAD
 
 
+# A COLOUR IN A COMMENT IS NEVER RENDERED (#71): `// fixed in (#6519)` was read as #665511 and refused on a push.
+# So comments are masked before the scan: `/* */` and `<!-- -->` (carried across lines), `//` in the file types that
+# have it, and `# ` in Python. Quotes are tracked in script files, so a `//` or `/*` inside a string stays code.
+_SLASH_LINE = {".js", ".mjs", ".cjs", ".ts", ".tsx", ".jsx", ".vue", ".svelte", ".astro", ".scss", ".sass", ".less"}
+_QUOTED = _SLASH_LINE - {".scss", ".sass", ".less"} | {".py"}
+
+
+def _mask_comments(line: str, suffix: str, state: dict) -> str:
+    """`line` with every comment character replaced by a space. `state` carries an open block or HTML comment."""
+    out = list(line)
+    i, n, quote = 0, len(line), None
+    while i < n:
+        if state.get("close"):
+            end = line.find(state["close"], i)
+            stop = n if end == -1 else end + len(state["close"])
+            for k in range(i, stop):
+                out[k] = " "
+            if end != -1:
+                state["close"] = None
+            i = stop
+            continue
+        c = line[i]
+        if quote:
+            if c == "\\":
+                i += 2
+                continue
+            if c == quote:
+                quote = None
+            i += 1
+            continue
+        if suffix in _QUOTED and c in "'\"`":
+            quote = c
+        elif line.startswith("/*", i):
+            state["close"] = "*/"
+            continue
+        elif line.startswith("<!--", i):
+            state["close"] = "-->"
+            continue
+        elif (suffix in _SLASH_LINE and line.startswith("//", i) and (i == 0 or line[i - 1] not in ":(")) \
+                or (suffix == ".py" and c == "#" and (i + 1 == n or line[i + 1] in " \t#")):
+            for k in range(i, n):
+                out[k] = " "
+            break
+        i += 1
+    return "".join(out)
+
+
 def norm_hex(h: str) -> str:
     """`#abc`, `#abcd`, `#aabbcc` or `#aabbccdd` -> `#AABBCC` (alpha dropped: it is not a colour)."""
     h = h.lstrip("#")
@@ -480,16 +527,18 @@ def off_palette(allowed: set[str], paths: Iterable[str]) -> list[dict]:
             lines = f.read_text(errors="replace").split("\n")
         except OSError:
             continue
-        for i, line in enumerate(lines, 1):
+        state: dict = {}
+        for i, raw in enumerate(lines, 1):
+            line = _mask_comments(raw, f.suffix.lower(), state)
             found = [norm_hex(m.group(0)) for m in HEX.finditer(line) if _in_value_place(line, m.start())]
             found += ["#%02X%02X%02X" % tuple(min(255, int(x)) for x in m.groups()) for m in RGB.finditer(line)]
             for v in found:
                 if v not in allowed:
                     hits.append({"nogo": "off-palette", "file": str(f), "line": i, "value": v,
-                                 "excerpt": line.strip()[:200], "instead": None})
+                                 "excerpt": raw.strip()[:200], "instead": None})
             for m in TW.finditer(line):
                 hits.append({"nogo": "off-palette", "file": str(f), "line": i, "value": m.group(0),
-                             "excerpt": line.strip()[:200], "instead": None})
+                             "excerpt": raw.strip()[:200], "instead": None})
     return hits
 
 

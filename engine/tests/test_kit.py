@@ -232,6 +232,30 @@ class KitTest(unittest.TestCase):
         self.assertNotIn("#654321", got, "text inside an element is prose, not CSS")
         self.assertNotIn("#105971", got)
 
+    def test_an_issue_number_in_a_code_comment_is_not_a_colour(self):
+        """#71: `(#6519)` in a code comment was read as the colour #665511 and refused on a push. A
+        colour in a comment is never rendered, so `//`, `/* */`, `<!-- -->` and a block comment's
+        `*` lines are not scanned. The code before a comment on the same line still is."""
+        (self.dir / "canon" / "craft" / "brand-kit.json").write_text(json.dumps(kit()))
+        site = self.dir / "cm"; site.mkdir()
+        (site / "a.ts").write_text("const x = 1; // fixed in (#6519)\n"
+                                   "// issues #6519, #6520\n"
+                                   "/* see (#6521) */ const y = 2;\n"
+                                   "/**\n * Refs (#6522), #6523\n */\n"
+                                   "const z = { color: '#123456' }; // (#6524)\n"
+                                   "const u = 'https://example.com/#abc';\n")
+        (site / "b.css").write_text("/* was (#6525) */ .a{color:#13365c}\n* { color: #654321 }\n")
+        (site / "c.html").write_text("<!-- (#6526) --><p style=\"color:#246802\">x</p>\n")
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["check-kit", str(self.dir), str(site)]), 1)
+        got = out.getvalue()
+        for n in ("6519", "6520", "6521", "6522", "6523", "6524", "6525", "6526"):
+            self.assertNotIn(f"#{n[0]*2}{n[1]*2}{n[2]*2}", got, f"#{n} in a comment is not a colour")
+        self.assertIn("OFF-PALETTE #123456", got, "code before a comment is still checked")
+        self.assertIn("OFF-PALETTE #13365C", got, "CSS after a closed block comment is still checked")
+        self.assertIn("OFF-PALETTE #654321", got, "a universal selector line is CSS, not a comment")
+        self.assertIn("OFF-PALETTE #246802", got, "HTML after a closed comment is still checked")
+
     def test_a_colour_named_in_prose_is_not_on_the_palette(self):
         """Regression, 2026-10-14: the Continental Works record's prose names #007AFF as a colour
         it REFUSES, and the palette used to take every hex written anywhere in the file, so the
