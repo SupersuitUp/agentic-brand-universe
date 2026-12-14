@@ -191,11 +191,42 @@ def kits(craft: dict) -> list[dict]:
     return [c.raw for c in sorted(craft.values(), key=lambda c: c.id) if c.kind == KIND]
 
 
-def validate_kits(root: Path, craft: dict) -> list[str]:
+def _points_at_generator(it: dict, gid: str) -> bool:
+    prefix = f"generators/{gid}/"
+    ptrs = [p for p in _as_list(it.get("definedAt")) if isinstance(p, str)]
+    ptrs += [s.get("at") for s in _as_list(it.get("source")) if isinstance(s, dict) and isinstance(s.get("at"), str)]
+    return any(p.startswith(prefix) for p in ptrs)
+
+
+def unkitted_generators(records: list[dict], generators: dict | None) -> list[str]:
+    """#74: a generator whose output a person approved (`approved` in its generator.json) that no
+    kit piece points at (definedAt or a source under generators/<id>/). The approval made it
+    golden; until a piece points at it, every later surface redraws it instead of reusing it
+    (pluma-quill-animation's trailer, golden on 2026-12-10, reached the kit on 2026-12-14).
+    Only a universe that keeps a kit is held to this. `approved.notAKitPiece` (a reason) opts out."""
+    if not records or not generators:
+        return []
+    pieces = [p for k in records for p in (k.get("pieces") or []) if isinstance(p, dict)]
+    out = []
+    for gid, g in sorted(generators.items()):
+        raw = getattr(g, "raw", g) if not isinstance(g, dict) else g
+        approved = raw.get("approved") if isinstance(raw, dict) else None
+        if not approved:
+            continue
+        if isinstance(approved, dict) and isinstance(approved.get("notAKitPiece"), str) and approved["notAKitPiece"].strip():
+            continue
+        if not any(_points_at_generator(p, gid) for p in pieces):
+            out.append(f"generator '{gid}': its output is approved (generator.json#approved) but no kit piece "
+                       f"points at it; add one with definedAt 'generators/{gid}/generator.json#approved' "
+                       "(add-piece-or-no-go), or say why it is not a piece in approved.notAKitPiece")
+    return out
+
+
+def validate_kits(root: Path, craft: dict, generators: dict | None = None) -> list[str]:
     """Every defect across every kit record; empty when there are none (a kit is optional)."""
     root = Path(root)
     records = kits(craft)
-    out: list[str] = []
+    out: list[str] = unkitted_generators(records, generators)
     piece_ids: dict[str, str] = {}
     seen: dict[str, str] = {}
     for k in records:
@@ -240,9 +271,26 @@ def validate_kits(root: Path, craft: dict) -> list[str]:
                         out.append(f"{where}: needs a 'recipe' or a 'definedAt' pointer to the canon "
                                    "that already defines it")
                     for ptr in _as_list(it.get("definedAt")):
+                        # A definition in a CONSUMING repo ("<repo>:<path>@<commit>", #72) is
+                        # recorded, not checked, exactly as a sibling source is.
+                        if isinstance(ptr, str) and SIBLING.match(ptr) and not (root / ptr.split("#")[0]).exists():
+                            continue
                         ok, _, why = resolve(root, ptr)
                         if not ok:
                             out.append(f"{where}: definedAt {why}")
+                    # drawsFrom (#73): the pieces this one is composed of, by id. Typed so a renamed
+                    # or retired piece cannot silently orphan the composites built from it.
+                    if "drawsFrom" in it:
+                        df = it["drawsFrom"]
+                        if not (isinstance(df, list) and all(isinstance(x, str) for x in df)):
+                            out.append(f"{where}: drawsFrom must be a list of piece ids")
+                        else:
+                            for x in df:
+                                if x == iid:
+                                    out.append(f"{where}: drawsFrom names the piece itself")
+                                elif x not in piece_ids:
+                                    out.append(f"{where}: drawsFrom names '{x}', which is not a piece in any kit "
+                                               "(renamed or retired? point at its current id)")
                     rec = it.get("recipe")
                     if rec is not None and not isinstance(rec, dict):
                         out.append(f"{where}: recipe must be an object")

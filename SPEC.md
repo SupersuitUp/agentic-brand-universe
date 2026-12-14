@@ -3166,6 +3166,7 @@ so the later file used to replace the earlier one silently. The shape:
     "for": "what it is for",
     "recipe": { "tokens": ["teal", "mustard", "tomato"], "css": "...", "sizes": "..." },
     "definedAt": "canon/craft/the-ascent.json#icon.rules.4",   // a piece ALREADY defined points, never copies
+    "drawsFrom": ["selection-ring"],        // optional: the pieces this one is composed of, by id (checked)
     "usedIn": ["where it is used, free text"],
     "decided": { "by": "Gary Sheng", "on": "2026-10-06", "verbatim": "his words" }
   }],
@@ -3183,7 +3184,8 @@ so the later file used to replace the earlier one silently. The shape:
 ```
 
 A pointer is `<file>#<dot.path>` inside the universe; a numeric segment indexes a list. A source
-in a sibling repo is written `<repo>:<path>[@<commit>]` and is recorded, not checked.
+or a `definedAt` in a sibling or consuming repo is written `<repo>:<path>[@<commit>]` and is
+recorded, not checked (a definition that lives in a site's or a video kit's code, #72).
 
 **What `validate` refuses**, every defect at once: an item with no `decided` (by, a `YYYY-MM-DD`
 date, and `verbatim`, unless the item cites a `source`); a piece with neither `recipe` nor
@@ -3192,7 +3194,12 @@ no-go with no `refuses`/`why`/`instead`, an `instead` naming no piece, or a null
 `insteadNote`; a `source` quote no longer present at its pointer (so a harvested no-go cannot
 outlive the canon line it came from silently); a `supersedes` line that STILL says the old words
 (a ruling recorded in the kit while canon still instructs the opposite is two sources of truth);
-a duplicate id; a `detect` pattern that does not compile.
+a duplicate id; a `detect` pattern that does not compile; a `drawsFrom` that is not a list of ids of
+pieces in a kit, or names the piece itself (so renaming a piece cannot silently orphan what is
+composed of it, #73); and, in a universe that keeps a kit, a generator whose `generator.json` carries
+`approved` that no piece points at (a `definedAt` or `source` under `generators/<id>/`), unless
+`approved.notAKitPiece` says why it is not one (an approved output is golden, and a golden thing
+outside the kit gets redrawn instead of reused, #74).
 
 **Supersession is recorded, never deleted.** When a ruling replaces a canon line, the live line is
 rewritten to point at the piece, the old words are kept in a supersession note beside it with the

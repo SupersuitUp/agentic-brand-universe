@@ -35,9 +35,13 @@ With no `node`, the engine runs directly: `PYTHONPATH="${ABU%/}/engine" python3 
    `<file>#<path>` of the token map recipes name), and empty `pieces` / `noGos`. Shape: SPEC 13.1.
 2. **A piece already defined in canon POINTS, never copies.** Give it `definedAt:
    "<file>#<dot.path>"` (numeric segments index lists). Only a new part gets a full `recipe`
-   (tokens by name, sizes, CSS where it applies) and `usedIn`. `definedAt` is only an in-universe
-   `<file>#<path>`: a reference implementation in a sibling repo goes in `usedIn`
-   (`<repo>:<path>@<commit>`), never `definedAt` (refused) or a field SPEC 13.1 does not define.
+   (tokens by name, sizes, CSS where it applies) and `usedIn`. `definedAt` is an in-universe
+   `<file>#<path>` (checked), or, when the definition lives in a consuming repo's code (a site, a
+   video kit), `<repo>:<path>@<commit>` (recorded, not checked). A piece composed of other pieces
+   names them by id in `drawsFrom` (a list; `validate` refuses an id that is not a piece). A
+   generator's approved output (`generator.json#approved`) becomes a piece the same day, with
+   `definedAt: "generators/<id>/generator.json#approved"`: `validate` refuses an approved
+   generator no piece points at.
 3. **A no-go names its replacement and its provenance.** `refuses`, `why`, `instead`, `decided`
    {by, on, verbatim}. Harvested from existing canon: add `source: [{at, quote}]`, quoting the line
    exactly; a sibling repo's file is `<repo>:<path>@<commit>` (recorded, not checked).

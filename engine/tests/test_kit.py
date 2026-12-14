@@ -150,6 +150,59 @@ class KitTest(unittest.TestCase):
         k = kit(); k["noGos"][1]["source"].append({"at": "other-repo:STATE.md@abc123", "quote": "no italics"})
         self.assertEqual(self.problems(k), [])
 
+    def test_definedat_may_point_into_a_consuming_repo(self):
+        # #72: a piece whose definition lives in a consuming repo's code (supersuit-wiki's
+        # clip-kit.tsx) is recorded, not checked, as a sibling source already is.
+        k = kit(); k["pieces"][0].pop("recipe")
+        k["pieces"][0]["definedAt"] = ["supersuit-wiki:src/video/clip-kit.tsx@bf0bbf47"]
+        self.assertEqual(self.problems(k), [])
+        # An in-universe pointer is still checked.
+        k["pieces"][0]["definedAt"].append("canon/craft/the-ascent.json#icon.rules.9")
+        self.assertTrue(any("does not resolve" in p for p in self.problems(k)))
+
+    def test_draws_from_names_pieces_that_exist(self):
+        # #73: renaming a piece must not silently orphan the pieces composed of it.
+        k = kit()
+        k["pieces"].append({"id": "chosen-card", "name": "Chosen card", "for": "a chosen card",
+                            "recipe": {"css": "x"}, "drawsFrom": ["selection-ring"],
+                            "decided": {"by": "Gary Sheng", "on": "2026-12-14", "verbatim": "yes"}})
+        self.assertEqual(self.problems(k), [])
+        k["pieces"][0]["id"] = "selection-halo"; k["noGos"][0]["instead"] = "selection-halo"
+        self.assertTrue(any("drawsFrom names 'selection-ring', which is not a piece" in p for p in self.problems(k)))
+        k["pieces"][1]["drawsFrom"] = "selection-halo"
+        self.assertTrue(any("drawsFrom must be a list" in p for p in self.problems(k)))
+        k["pieces"][1]["drawsFrom"] = ["chosen-card"]
+        self.assertTrue(any("names the piece itself" in p for p in self.problems(k)))
+
+    def _generator(self, gid, approved):
+        g = self.dir / "generators" / gid
+        (g / "out").mkdir(parents=True, exist_ok=True)
+        (g / "draw.py").write_text("print('x')\n")
+        (g / "out" / "a.svg").write_text("<svg/>")
+        rec = {"id": gid, "kind": "generator", "entrypoint": "draw.py", "determinism": "pure",
+               "outputs": [{"path": "out/a.svg"}]}
+        if approved is not None:
+            rec["approved"] = approved
+        (g / "generator.json").write_text(json.dumps(rec))
+
+    def test_an_approved_generator_output_needs_a_kit_piece(self):
+        # #74: pluma-quill-animation's trailer was golden in generator.json#approved and absent
+        # from the kit for four days.
+        self._generator("quill-film", {"film": "out/a.svg", "by": "Gary Sheng", "on": "2026-12-10", "verbatim": "Gary approves it"})
+        self._generator("drafts", None)
+        got = [p for p in self.problems(kit()) if p.startswith("generator ")]
+        self.assertEqual(len(got), 1)
+        self.assertIn("generator 'quill-film'", got[0])
+        k = kit(); k["pieces"][0]["definedAt"] = ["canon/craft/the-ascent.json#icon.rules.0",
+                                                  "generators/quill-film/generator.json#approved"]
+        self.assertEqual([p for p in self.problems(k) if p.startswith("generator ")], [])
+        self._generator("quill-film", {"by": "Gary Sheng", "notAKitPiece": "a one-off for one deck"})
+        self.assertEqual([p for p in self.problems(kit()) if p.startswith("generator ")], [])
+
+    def test_no_kit_means_no_generator_check(self):
+        self._generator("quill-film", {"by": "Gary Sheng", "on": "2026-12-10", "verbatim": "yes"})
+        self.assertEqual([p for p in CanonStore(self.dir).validate_canon() if "kit piece" in p], [])
+
     def _surface(self):
         site = self.dir / "site"
         (site / "node_modules" / "x").mkdir(parents=True)
