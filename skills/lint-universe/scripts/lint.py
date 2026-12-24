@@ -1359,6 +1359,48 @@ def lint(root):
                          f"had bytes {want}; it is now {now}. The approval was of a different input; "
                          f"re-judge and re-lock, or confirm the golden still holds.")
 
+    # ---- a work's sounds come from the palette (SPEC 13.3, issue #67)
+    #
+    # A work names the palette sounds it uses in its work.json `sounds`; a name the palette does
+    # not hold is the off-brand colour of sound. `validate` already refuses a PACK that names one,
+    # so a pack is only checked here for a sound that is retired or that nobody approved.
+    def _quiet(p):  # a file that does not parse is already reported by whoever owns it
+        try: return json.loads(p.read_text(encoding="utf-8"))
+        except (OSError, ValueError): return None
+    palette = {}
+    for cj in sorted((root/"canon"/"craft").glob("*.json")):
+        rec = _quiet(cj)
+        if isinstance(rec, dict) and rec.get("kind") == "sounds" and isinstance(rec.get("sounds"), list):
+            palette.update({s["id"]: s for s in rec["sounds"] if isinstance(s, dict) and isinstance(s.get("id"), str)})
+    def _sound_state(who, sid):
+        s = palette[sid]
+        if s.get("status") == "retired":
+            warn("SOUND-RETIRED", f"{who} uses '{sid}', which is retired; "
+                 + (f"use '{s['instead']}'." if s.get("instead") else f"nothing replaces it ({s.get('insteadNote')})."))
+        elif s.get("status") == "candidate":
+            warn("SOUND-NOT-APPROVED", f"{who} uses '{sid}', which nobody has approved (abu sound-bless).")
+    for wj in sorted((root/"works").glob("*/work.json")):
+        work = _quiet(wj)
+        if not isinstance(work, dict) or "sounds" not in work:
+            continue
+        who = f"work '{work.get('id') or wj.parent.name}'"
+        if not isinstance(work["sounds"], list):
+            err("SOUNDS-MALFORMED", f"{who}: `sounds` must be a list of sound ids from the palette.")
+            continue
+        for sid in work["sounds"]:
+            if isinstance(sid, str) and sid in palette:
+                _sound_state(who, sid)
+            else:
+                err("SOUND-NOT-IN-PALETTE", f"{who} uses the sound {sid!r}, which is not in the universe's "
+                    f"sound palette. Use a saved one (`abu sound-find <universe> <role>`) or save this one "
+                    f"(`abu sound-add`), then name it by id.")
+    for pj in sorted((root/"reference"/"style").rglob("pack.json")):
+        pk = _quiet(pj)
+        named = pk.get("sounds") if isinstance(pk, dict) else None
+        for sid in (named.values() if isinstance(named, dict) else ()):
+            if isinstance(sid, str) and sid in palette:
+                _sound_state(f"pack '{pk.get('id') or pj.parent.name}'", sid)
+
     # ---- provider quirk registry
     regf = SKILLS.parent/"registry"/"providers.json"
     providers = jload(regf).get("providers", {}) if regf.exists() else {}

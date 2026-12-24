@@ -82,6 +82,11 @@ error, so a universe mid-normalization still validates and renders.
 **Style packs.** `pack.json` parses; the anchor and every ref resolve on disk; a `gate` exists, because
 a pack without one is a mood board; `styleLine` exists. Warns under three refs.
 
+**Sounds.** A work's `work.json` `sounds` names only sounds in the universe's palette
+(`SOUND-NOT-IN-PALETTE`, `SOUNDS-MALFORMED`: errors); a work or pack naming a retired or unapproved
+one is warned (`SOUND-RETIRED`, `SOUND-NOT-APPROVED`). SPEC §13.3; fix through
+`add-or-update-sound`. A work with no `sounds` field is not checked.
+
 **Goldens.** Every sheet named in an entity's `requiredForRender` resolves to a file
 (`GOLDEN-UNDECLARED`, `GOLDEN-MISSING`). And every LOCKED sheet, required or not, carries a
 `<golden>.recipe.json` provenance sidecar:
