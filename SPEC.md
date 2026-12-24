@@ -1,10 +1,20 @@
 # Agentic Brand Universe — Cartridge Spec
 
-**v0.65 — 2026-11-23.** The version-controlled brand-universe (cartridge) format: the first-principles
+**v0.66 — 2026-12-24.** The version-controlled brand-universe (cartridge) format: the first-principles
 architecture for a brand as version-controlled canon + golden assets, agentically writable,
 composable, and evolvable, rendered into any deliverable. Home: `agenticbranduniverse.com`.
 Reference implementations: the Nation of Fire universe (storybooks) and Build on Anthropic (a
 documentation brand: explanatory plates, ink-line illustration, share cards, a slide deck).
+
+> **v0.66 changelog — the sound palette: a universe keeps each sound as a file, and a look names
+> its sounds by role.** §13.3: a craft-canon record of the new kind `sounds` holds each saved sound
+> (the file and its digest, the prompt and settings that made it, a role, a tone, a default volume
+> under narration, who approved it, when and in what words). `abu sound-find` returns the saved
+> file for a role or a name before anything is generated; `sound-add`, `sound-bless`,
+> `sound-adjust`, `sound-retire` and `sound-use` are the writers. §4.7: a Style Pack may carry
+> `sounds`, role to sound id, and `validate` refuses an id the palette does not hold. A work names
+> its sounds in `work.json` `sounds`, and `lint-universe` refuses one outside the palette.
+> Additive: a universe with no sounds validates unchanged.
 
 > **v0.65 changelog — a lines record names its standard, and rewording or retiring a line prints
 > every place that still carries an earlier wording.** §13.2: a lines record may carry
@@ -2211,7 +2221,8 @@ them" — which has no recurring-identity requirement and therefore no need for 
   ],
   "maxElements": 4,
   "textPolicy": "none",                        // none | diegetic | furniture (v0.12)
-  "requiredEntities": ["north-star-cross"]     // OPTIONAL (v0.45): canon ids a render MUST bind
+  "requiredEntities": ["north-star-cross"],    // OPTIONAL (v0.45): canon ids a render MUST bind
+  "sounds": { "intro": "warm-sting" }          // OPTIONAL (v0.66): the palette sound for each role, §13.3
 }
 ```
 
@@ -2344,6 +2355,13 @@ them" — which has no recurring-identity requirement and therefore no need for 
   note in `pack.json` is read by nobody at render time; a field the compiler checks is. The
   universe's own `make-piece.py` wrapper grew the same gate the same night, which is how a
   universe-local fix tells you the framework was missing one.
+
+- **`sounds` (v0.66, optional): the sound this look uses for each role.** An object of role to
+  sound id (`{"intro": "warm-sting", "error": "soft-buzz"}`), written by `scaffold.py --sound
+  role=id`. The ids belong to the universe's sound palette (§13.3); `validate` refuses one the
+  palette does not hold, for every pack under `reference/style/`. Like `requiredEntities`, the
+  field holds ids and no paths, so a pack copied out of its universe still renders images and
+  leaves its sounds behind. `abu sound-find <universe> <role> --pack <pack>` asks the pack first.
 
 - **`textPolicy` (v0.12, REQUIRED on new packs).** One of three values. A blanket text ban was the
   wrong shape: it conflated three different things, and it silently degraded artifacts whose whole
@@ -2512,6 +2530,9 @@ A **work** is one instance of a form, and that idea survives. Retired with §4.8
 `work.json` binding ids to a form's required kinds and filling its declared slots.
 
 Nothing was lost by deleting it, because nothing was ever expressed in it.
+
+`work.json` itself lives on as a small declaration beside a finished work. Since v0.66 it may carry
+`sounds`, the list of palette sound ids the work uses (§13.3).
 
 **One consequence worth stating.** The v0.6 changelog claimed the narrative fields (`logline`,
 `spine`, `refrain`, `beats`) had moved out of `Story Spec` "into the storybook form's slot schema,
@@ -3134,6 +3155,7 @@ in `canon/craft/*.json`, loaded and validated by the engine:
   "testimony over prediction", "awe not horror") the renderer honors on every unit.
 - **kit** (v0.60) — the brand's catalog of PIECES and NO-GOS, read by a gate. See §13.1.
 - **lines** (v0.61) — the brand's approved LANGUAGE, one golden line at a time. See §13.2.
+- **sounds** (v0.66) — the brand's saved SOUNDS, each one a file. See §13.3.
 
 Each record: `{ id, kind, name, summary, rules, origin }`. `rules` (or `summary`) is required; `origin`
 records where a rule was discovered. The collection is OPTIONAL: a universe with no `canon/craft/`
@@ -3428,6 +3450,88 @@ rewording a second time.
 Earned 2026-10-13 on continental-works. Gary: "if you don't create the provenance chain between
 surfaces and the goldens, there's the opportunity for drift is just so natural, even for a
 two-person team that's evolving quickly."
+
+### 13.3 The sounds: a brand's sound palette (v0.66)
+
+A generated sound cannot be recovered from its prompt: the same prompt makes a different sound
+every time. Only the saved file keeps it. Before v0.66 a universe held no sound, so each video
+invented its own and one brand sounded different from one video to the next.
+
+A sounds record is a craft-canon record with `"kind": "sounds"`. It is kept the way a lines record
+is (§13.2): the same named `approvers`, the same three statuses, the same `decided`, the same rule
+that a verb creates the first record (here `canon/craft/brand-sounds.json`) and never a second, and
+the same write guarantee. Everything below is what a sound has and a sentence does not.
+
+```jsonc
+{
+  "id": "brand-sounds", "kind": "sounds", "name": "...", "summary": "...",
+  "approvers": ["Ada Reyes"],                 // whose yes makes a sound golden
+  "sounds": [{
+    "id": "warm-sting",                        // kebab-case, and never a role's name
+    "name": "Warm sting",
+    "role": "intro",                           // intro | outro | transition | check | error | celebration, or the brand's own
+    "tone": "warm",                            // one tag: warm, professional, comedic, ...
+    "status": "golden",                        // candidate | golden | retired
+    "file": "reference/sounds/warm-sting.mp3", // inside the universe
+    "sha256": "...",                           // the yes is to these bytes
+    "volume": 0.25,                            // default under narration: above 0, up to 1 (the file's own level)
+    "made": { "prompt": "a warm brass sting", "settings": { "model": "...", "seconds": 2 } },
+                                               // or { "source": "..." } for a sound that was not generated
+    "decided": { "by": "Ada Reyes", "on": "2026-12-20", "verbatim": "yes, that is our intro" },
+    "usedIn": ["a-site:videos/launch"],        // works OUTSIDE this universe, <repo>:<path>
+    "history": [{ "was": { "volume": 0.3 }, "replacedOn": "2026-12-20", "replacedBy": "Ada Reyes" }],
+    "instead": "another-sound-id"              // retired only, or null plus "insteadNote"
+  }]
+}
+```
+
+**The file is the sound.** `made` says how it came to be and is never a way to get it back. The
+digest binds the record to the bytes a person approved. A different take is a different sound with
+its own id; the old one is retired with `instead` naming the new one. A retired sound keeps its
+file, because a finished work may still play it.
+
+**Which works used a sound is one fact, kept in one place.** A work inside the universe lists its
+sounds in its own `work.json`, `"sounds": ["warm-sting"]`. A work that lives elsewhere (a video in
+a site's repo) is listed in the sound's `usedIn`. `abu sound-use <universe> <id> --work <work>`
+writes the right one, and `abu sounds` shows both together.
+
+**What `validate` refuses**, beside what §13.2 refuses of approvers, ids, statuses, yeses and
+`instead`:
+
+- a `file` that is not an audio file (`.mp3`, `.wav`, `.m4a`, `.aac`, `.ogg`, `.flac`), is outside
+  the universe, is not on disk, or whose bytes do not match `sha256`, for retired sounds too;
+- a `made` with neither a `source` nor a `prompt` with at least one setting;
+- a `role` or `tone` that is not kebab-case; a `volume` that is not a number above 0 and up to 1;
+- an `id` that is also a role, since a lookup could not tell which was meant;
+- two sounds that are not retired with the same file contents;
+- a `usedIn` entry that is not `<repo>:<path>`; a malformed `history`;
+- a Style Pack whose `sounds` (§4.7) names an id the palette does not hold.
+
+**What `lint-universe` says about works.** `SOUND-NOT-IN-PALETTE` (error): a work's `sounds` names
+something the palette does not hold, a file path included. `SOUNDS-MALFORMED` (error): the field is
+not a list. `SOUND-RETIRED` and `SOUND-NOT-APPROVED` (warnings): a work or a pack names a retired
+sound, or a candidate. Lint reads the field and nothing else: a work that plays a sound it does not
+declare is not seen.
+
+**Reuse first.** `abu sound-find <universe> <role | id | name> [--tone T] [--pack P] [--json]` is
+the one lookup. It returns the saved file's path and exits 0; prints `nothing saved for ...` and
+exits 1; or, when several sounds fit equally, lists them and exits 2, because picking one silently
+is how two videos end up different. An id is tried first, then a role, then a name. Golden sounds
+come before candidates; a candidate is still returned, with a note that nobody has approved it. A
+retired sound leads to the one that replaced it. `--pack` uses the sound that pack names for the
+role. `--json` prints `{query, found, matches, note}`.
+
+**The verbs.** `abu sounds [--status S] [--json]` lists. `abu sound-add` copies a file into
+`reference/sounds/<id>.<ext>`, byte for byte, and records it: a candidate, or golden with `--by` and
+`--verbatim`; it never overwrites a file, and removes its copy when the record is refused. `abu
+sound-bless` makes a candidate golden. `abu sound-adjust` changes the default volume, the tone or
+the role: a golden sound keeps what it was in `history` and takes a new yes. `abu sound-retire`
+takes `--instead <id>` or `--note`. There is no `sound-reword`: a sound's content is its file, and a
+new file is a new sound. ABU generates no sound; whatever made it, `sound-add` saves it. The skill is
+`add-or-update-sound`.
+
+Earned by issue #67: a second narrated video asked for the first one's intro sound, and there was
+no place in the universe to find it.
 
 ## 12. Reference-matrix standard (v0.4)
 

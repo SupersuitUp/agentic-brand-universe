@@ -12,6 +12,13 @@ Agentic Brand Universe CLI.
   abu line-bless <universe> <id> --by B --verbatim V                        # a person's yes makes a candidate golden
   abu line-reword <universe> <id> --text T --by B --verbatim V              # new words; the old wording is kept
   abu line-retire <universe> <id> --by B --verbatim V --instead ID          # or --note "why nothing replaces it"
+  abu sounds <universe> [--json]     # the brand's saved sounds and the works that used them (SPEC §13.3)
+  abu sound-find <universe> <role|id|name> [--tone T] [--pack P]            # reuse first: the saved file, or "nothing saved"
+  abu sound-add <universe> --id I --name N --role R --tone T --volume V --file F --prompt P --setting k=v
+  abu sound-bless <universe> <id> --by B --verbatim V                       # a person's yes makes a candidate golden
+  abu sound-adjust <universe> <id> --volume V --by B --verbatim V           # or --tone, --role; what it was is kept
+  abu sound-retire <universe> <id> --by B --verbatim V --instead ID         # or --note; the file stays
+  abu sound-use <universe> <id> --work W                                    # record that a work used it
   abu crossovers <universe> <entity> # crossover relations for an entity
   abu assert-story <universe> <id>   # THE pre-render gate for a whole story
   abu assert-spread <universe> --characters a,b [--location X]
@@ -49,6 +56,115 @@ def _print_problems(title: str, problems: list[str]) -> int:
         return 1
     print(f"{title}: OK")
     return 0
+
+
+def _write_record(root: Path, path: Path, rec: dict, kept) -> bool:
+    """Write a lines or sounds record, or print why it was refused. False means the file is as it was."""
+    from .lines import LineError, write
+    try:
+        problems = write(root, path, rec, kept)
+    except LineError as e:  # the bytes never landed; the file is as it was
+        print(f"REFUSED: nothing was written: {e}"); return False
+    except Exception as e:  # write() has already restored the previous bytes
+        print(f"REFUSED: nothing was written, because the universe would not load: {type(e).__name__}: {e}")
+        return False
+    if problems:
+        print("REFUSED: nothing was written, because the record would not validate:")
+        for p in problems:
+            print(f"  {p}")
+        return False
+    return True
+
+
+def _sound_writer(args) -> int:
+    """sound-add / sound-bless / sound-adjust / sound-retire / sound-use (SPEC §13.3)."""
+    from . import lines as _lines, sounds as _sounds
+    root = Path(args.universe).resolve()
+    if not (root / "universe.json").is_file():
+        print(f"REFUSED: no universe.json in {root}"); return 1
+    created = None  # the audio file this call copied in; removed again if the record is refused
+    landed = False
+    try:
+        path, rec = _lines.select(root, args.record, getattr(args, "approver", None), _sounds.SOUNDS)
+        if args.cmd == "sound-use":
+            if rec is None:
+                raise _lines.LineError("this universe has no sounds record; save the first sound with `abu sound-add`")
+            changed, said = _sounds.use(root, rec, args.sound_id, args.work)
+            if changed and not _write_record(root, path, rec, _sounds.SOUNDS):
+                return 1
+            print(said)
+            return 0
+        decided = _lines.yes(args.by, args.verbatim, args.on)
+        if args.cmd == "sound-add":
+            made = _sounds.made(args.prompt, args.setting, args.source)
+            if rec is None:
+                rec = _sounds.new_record(args.approver, id=path.stem)
+            sound, created = _sounds.add(root, rec, id=args.id, name=args.name, role=args.role, tone=args.tone,
+                                         volume=args.volume, src=Path(args.file), made=made, decided=decided)
+            said = f"saved {sound['status']} sound '{sound['id']}' as {sound['file']}"
+        elif rec is None:
+            raise _lines.LineError("this universe has no sounds record; save the first sound with `abu sound-add`")
+        elif args.cmd == "sound-bless":
+            sound = _lines.bless(rec, args.sound_id, decided, _sounds.SOUNDS)
+            said = f"sound '{sound['id']}' is golden, by {decided['by']}"
+        elif args.cmd == "sound-adjust":
+            sound = _sounds.adjust(rec, args.sound_id, {k: getattr(args, k) for k in _sounds.ADJUSTABLE}, decided)
+            said = f"sound '{sound['id']}' is now role {sound.get('role')}, tone {sound.get('tone')}, volume {sound.get('volume')}"
+        else:
+            sound = _lines.retire(rec, args.sound_id, decided, instead=args.instead, note=args.note, k=_sounds.SOUNDS)
+            said = f"sound '{sound['id']}' retired; instead: {sound.get('instead') or sound.get('insteadNote')}"
+        landed = _write_record(root, path, rec, _sounds.SOUNDS)
+        if not landed:
+            return 1
+        print(f"{said}  ({path.relative_to(root)})")
+        return 0
+    except (_lines.LineError, OSError) as e:
+        print(f"REFUSED: {e}"); return 1
+    finally:
+        if created is not None and not landed:
+            created.unlink(missing_ok=True)
+
+
+def _sound_reader(args, store: CanonStore) -> int:
+    """sounds / sound-find (SPEC §13.3)."""
+    from .lines import LineError
+    from .sounds import listing, lookup
+    root = store.dir
+    if args.cmd == "sounds":
+        got = [s for s in listing(root, store.craft) if not args.status or s.get("status") == args.status]
+        if args.json:
+            print(json.dumps(got, indent=2))
+        elif not any(c.kind == "sounds" for c in store.craft.values()):
+            print("no sounds: this universe records no sounds (SPEC §13.3)")
+        else:
+            for s in got:
+                print(_sound_row(s))
+                if s["usedIn"]:
+                    print(f"             used in: {', '.join(map(str, s['usedIn']))}")
+        return 0
+    try:
+        got = lookup(root, store.craft, args.query, args.tone, args.pack)
+    except LineError as e:
+        print(f"REFUSED: {e}", file=sys.stdout if not args.json else sys.stderr); return 1
+    code = 0 if got["found"] else 2 if len(got["matches"]) > 1 else 1
+    if args.json:
+        print(json.dumps(got, indent=2)); return code
+    if got["found"]:
+        print(got["found"]["path"]); print(_sound_row(got["found"]))
+    elif code == 2:
+        print(f"{len(got['matches'])} sounds fit '{args.query}'; say which by id, --tone or --pack:")
+        for s in got["matches"]:
+            print(_sound_row(s))
+    else:
+        print(f"nothing saved for '{args.query}'; save one with `abu sound-add`")
+    if got["note"]:
+        print(f"note: {got['note']}")
+    return code
+
+
+def _sound_row(s: dict) -> str:
+    return (f"  {str(s.get('status')):10} {str(s.get('id')):30} {str(s.get('role')):12} {str(s.get('tone')):14} "
+            f"volume {s.get('volume')}  {s.get('file')}")
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -93,16 +209,17 @@ def build_parser() -> argparse.ArgumentParser:
     ln = sub.add_parser("lines", help="list the brand's golden lines (SPEC §13.2 lines records)")
     ln.add_argument("universe"); ln.add_argument("--json", action="store_true")
     ln.add_argument("--status", choices=["candidate", "golden", "retired"])
-    def _line_parser(name, help_, with_id=True, yes_required=True):
+    def _line_parser(name, help_, with_id=True, yes_required=True, kind="lines", yes=True):
         p = sub.add_parser(name, help=help_)
         p.add_argument("universe")
         if with_id:
-            p.add_argument("line_id", metavar="id")
-        p.add_argument("--by", required=yes_required, help="the person whose yes this is (one of the record's approvers)")
-        p.add_argument("--verbatim", required=yes_required, help="their words")
-        p.add_argument("--on", help="the date of the yes, YYYY-MM-DD (default: today)")
-        p.add_argument("--record", default=None, help="which EXISTING lines record to change, when the universe has more than one "
-                            "(a verb creates only the first, at canon/craft/brand-lines.json)")
+            p.add_argument(f"{kind[:-1]}_id", metavar="id")
+        if yes:
+            p.add_argument("--by", required=yes_required, help="the person whose yes this is (one of the record's approvers)")
+            p.add_argument("--verbatim", required=yes_required, help="their words")
+            p.add_argument("--on", help="the date of the yes, YYYY-MM-DD (default: today)")
+        p.add_argument("--record", default=None, help=f"which EXISTING {kind} record to change, when the universe has more than one "
+                            f"(a verb creates only the first, at canon/craft/brand-{kind}.json)")
         return p
     la = _line_parser("line-add", "add a golden line: a candidate, or golden when it arrives with --by and --verbatim",
                       with_id=False, yes_required=False)
@@ -125,6 +242,36 @@ def build_parser() -> argparse.ArgumentParser:
     lr.add_argument("--note", help="why nothing replaces it, when there is no --instead")
     lr.add_argument("--search-root", action="append", metavar="DIR",
                     help="where to look for an earlier wording (repeatable; default: the universe's parent folder)")
+    sn = sub.add_parser("sounds", help="list the brand's saved sounds and the works that used them (SPEC §13.3 sounds records)")
+    sn.add_argument("universe"); sn.add_argument("--json", action="store_true")
+    sn.add_argument("--status", choices=["candidate", "golden", "retired"])
+    sf = sub.add_parser("sound-find", help="reuse first: the saved file for a role, id or name (exit 1: nothing saved, 2: several, say which)")
+    sf.add_argument("universe"); sf.add_argument("query", help="a role (intro, outro, transition, check, error, celebration, or the brand's own), a sound's id, or its name")
+    sf.add_argument("--tone", help="only sounds with this tone tag")
+    sf.add_argument("--pack", help="ask this Style Pack (id or universe-relative path) which sound it names for the role first")
+    sf.add_argument("--json", action="store_true")
+    sa = _line_parser("sound-add", "save a sound into the palette: a candidate, or golden when it arrives with --by and --verbatim",
+                      with_id=False, yes_required=False, kind="sounds")
+    sa.add_argument("--id", required=True); sa.add_argument("--name", required=True)
+    sa.add_argument("--role", required=True, help="intro, outro, transition, check, error, celebration, or the brand's own")
+    sa.add_argument("--tone", required=True, help="one tag: warm, professional, comedic, ...")
+    sa.add_argument("--volume", required=True, type=float, help="default volume under narration, above 0 and up to 1 (1 is the file's own level)")
+    sa.add_argument("--file", required=True, help="the audio file; its bytes are copied into reference/sounds/")
+    sa.add_argument("--prompt", help="the prompt that made it")
+    sa.add_argument("--setting", action="append", default=[], metavar="KEY=VALUE", help="a setting that made it: model, seconds, ... (repeatable)")
+    sa.add_argument("--source", help="where it came from, for a sound that was not generated")
+    sa.add_argument("--approver", action="append", default=[],
+                    help="only when the universe has no sounds record yet: who can make a sound golden (repeatable). "
+                         "Refused once a record exists")
+    _line_parser("sound-bless", "a person's yes makes a candidate sound golden", kind="sounds")
+    sj = _line_parser("sound-adjust", "change a sound's default volume, tone or role; a golden sound keeps what it was",
+                      yes_required=False, kind="sounds")
+    sj.add_argument("--volume", type=float); sj.add_argument("--tone"); sj.add_argument("--role")
+    sr = _line_parser("sound-retire", "retire a sound, naming the sound to use instead; its file stays", kind="sounds")
+    sr.add_argument("--instead", help="the id of the sound to use instead (golden, or retired with an instead of its own)")
+    sr.add_argument("--note", help="why nothing replaces it, when there is no --instead")
+    su = _line_parser("sound-use", "record that a work used a sound", kind="sounds", yes=False)
+    su.add_argument("--work", required=True, help="a work in this universe by id (written to its work.json), or <repo>:<path> for one elsewhere")
     c = sub.add_parser("crossovers", help="list the crossovers an entity appears in")
     c.add_argument("universe"); c.add_argument("entity")
     rel = sub.add_parser("relations", help="list an entity's typed relations")
@@ -666,17 +813,7 @@ def main(argv: list[str] | None = None) -> int:
                     said = f"line '{line['id']}' retired; instead: {line.get('instead') or line.get('insteadNote')}"
         except _lines.LineError as e:
             print(f"REFUSED: {e}"); return 1
-        try:
-            problems = _lines.write(root, path, rec)
-        except _lines.LineError as e:  # the bytes never landed; the file is as it was
-            print(f"REFUSED: nothing was written: {e}"); return 1
-        except Exception as e:  # write() has already restored the previous bytes
-            print(f"REFUSED: nothing was written, because the universe would not load: {type(e).__name__}: {e}")
-            return 1
-        if problems:
-            print("REFUSED: nothing was written, because the record would not validate:")
-            for p in problems:
-                print(f"  {p}")
+        if not _write_record(root, path, rec, _lines.LINES):
             return 1
         print(f"{said}  ({path.relative_to(root)})")
         if args.cmd in ("line-reword", "line-retire"):
@@ -694,6 +831,8 @@ def main(argv: list[str] | None = None) -> int:
                 if not hits:
                     print("nothing else carries an earlier wording")
         return 0
+    if args.cmd in ("sound-add", "sound-bless", "sound-adjust", "sound-retire", "sound-use"):
+        return _sound_writer(args)
     if args.cmd == "publicize-recipes":
         from .public_paths import publicize_file
         roots = dict(r.split("=", 1) for r in args.root)
@@ -758,6 +897,8 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"  {str(l.get('status')):10} {str(l.get('id')):30} v{l.get('version')}  "
                       f"[{', '.join(names(l.get('audiences')))}]  {text}")
         return 0
+    if args.cmd in ("sounds", "sound-find"):
+        return _sound_reader(args, store)
     if args.cmd == "kit":
         from .kit import kits
         ks = kits(store.craft)

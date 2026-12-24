@@ -238,6 +238,9 @@ class CanonStore:
         problems += validate_kits(self.dir, self.craft, self.generators)
         from .lines import validate_lines
         problems += validate_lines(self.craft)
+        from .sounds import validate_pack_sounds, validate_sounds
+        problems += validate_sounds(self.dir, self.craft)
+        problems += validate_pack_sounds(self.dir, self.craft)
         return problems
 
     def _validate_works(self) -> list[str]:
