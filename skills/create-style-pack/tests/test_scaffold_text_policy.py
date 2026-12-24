@@ -46,6 +46,16 @@ class TestTextPolicy(unittest.TestCase):
         self.assertEqual(r.returncode, 0, r.stderr)
         self.assertEqual(json.loads((out / "pack.json").read_text())["textPolicy"], "none")
 
+    def test_sounds_are_named_by_role_and_absent_unless_asked_for(self):
+        r, out = self.scaffold("--text-policy", "none", "--sound", "intro=warm-sting", "--sound", "error=soft-buzz")
+        self.assertEqual(r.returncode, 0, r.stderr)
+        self.assertEqual(json.loads((out / "pack.json").read_text())["sounds"],
+                         {"intro": "warm-sting", "error": "soft-buzz"})
+        self.scaffold("--text-policy", "none")
+        self.assertNotIn("sounds", json.loads((out / "pack.json").read_text()))
+        r, _ = self.scaffold("--text-policy", "none", "--sound", "warm-sting")
+        self.assertIn("--sound takes role=sound-id", r.stderr)
+
     def test_an_unknown_policy_is_rejected(self):
         r, _ = self.scaffold("--text-policy", "some")
         self.assertNotEqual(r.returncode, 0)

@@ -7,6 +7,17 @@ description: Scaffold a Style Pack (SPEC §4.7) — a portable folder (pack.json
 
 Turn a blessed set of images into a **Style Pack** (SPEC §4.7): `pack.json` + `refs/`. This is the artifact `on-brand-image` consumes, and the thing to build the moment you notice you are generating "in a look" by re-typing the same style words each time. The look lives in the **references**, not the wording; the pack makes that reusable and gated.
 
+<!-- BEGIN GENERATED: running-abu -->
+## Running `abu`
+
+`abu <verb>` below is the engine CLI. When `abu` is not on PATH (a plugin older than `bin/abu`, or a shell outside Claude Code), run the same verb through the plugin's own entrypoint, from the directory you are already in:
+
+    ABU=${CLAUDE_PLUGIN_ROOT:-$(ls -d ~/.claude/plugins/cache/*/abu/*/ 2>/dev/null | sort -V | tail -1)}
+    node "${ABU%/}/bin/abu.mjs" <verb> ...
+
+With no `node`, the engine runs directly: `PYTHONPATH="${ABU%/}/engine" python3 -m agenticstory.cli <verb> ...`. Never `cd` into `engine/` to run it: a relative universe path then resolves inside the plugin.
+<!-- END GENERATED: running-abu -->
+
 ## Inputs you need first
 
 - **3-8 blessed reference images** that share the look. Fewer than 3 and the model has too little to lock onto; more than 8 and you are curating, not defining. Prefer at least one **content-neutral** image as the `anchor` (a swatch of palette + light + finish with no subject), because a reference outranks negative words and a busy anchor leaks its content into every render (the Nation of Fire lesson: a style anchor must never depict a canon character).
@@ -86,6 +97,12 @@ sentence; keep the sentence as `--scope-subjects`.
 3. **Sanity-read the manifest.** Confirm `anchor` is the content-neutral one and listed first; the gate reads like checkable pixel assertions ("ground is one flat X", "no text"), not vibes.
 4. **Prove it round-trips.** Run `on-brand-image` once against the new pack with a simple scene; read back against the gate. If a defect slips the gate, the gate is too loose — tighten an assertion and note it.
 5. **(Optional) Wire a universe to it.** If a universe should render its canon in this look, set `identity.register.stylePack: "<pack-id-or-relative-path>"` (SPEC §4.7 full mode) so canon renders and one-off images share ONE definition of the look. Registers that inline their anchor stay valid; this is additive.
+
+6. **(Optional) Name the look's sounds.** When surfaces in this look play sound, add `--sound
+   intro=<sound-id> --sound transition=<sound-id>` (roles: intro, outro, transition, check, error,
+   celebration, or the brand's own). The ids come from the universe's palette: `abu sounds
+   <universe>` lists them, and `abu validate` refuses one it does not hold. A role with nothing
+   saved goes through `add-or-update-sound` first (SPEC §13.3).
 
 ## Where the pack lives
 

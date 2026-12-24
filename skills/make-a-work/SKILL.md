@@ -12,6 +12,17 @@ If making a flyer needs a `make-a-flyer` skill, and a card needs a `make-a-card`
 the framework has moved the hand-rolling up one level instead of removing it. Forms are
 data. This is the one door.
 
+<!-- BEGIN GENERATED: running-abu -->
+## Running `abu`
+
+`abu <verb>` below is the engine CLI. When `abu` is not on PATH (a plugin older than `bin/abu`, or a shell outside Claude Code), run the same verb through the plugin's own entrypoint, from the directory you are already in:
+
+    ABU=${CLAUDE_PLUGIN_ROOT:-$(ls -d ~/.claude/plugins/cache/*/abu/*/ 2>/dev/null | sort -V | tail -1)}
+    node "${ABU%/}/bin/abu.mjs" <verb> ...
+
+With no `node`, the engine runs directly: `PYTHONPATH="${ABU%/}/engine" python3 -m agenticstory.cli <verb> ...`. Never `cd` into `engine/` to run it: a relative universe path then resolves inside the plugin.
+<!-- END GENERATED: running-abu -->
+
 ## What a form is
 
 A folder at `<universe>/forms/<id>/`:
@@ -69,6 +80,11 @@ nothing can be made from it.
    reference, and compare the result side by side with `compareAgainst` before calling the
    work done. Never rebuild it from its prose description: that is how continental-works'
    continent came back as flat squares beside the ribbon (2026-09-29).
+
+4b. **A sound is REUSED too (SPEC §13.3).** For each sound the work plays, run `abu sound-find
+   <universe> <role>` (with `--pack` when the work has a style pack) before generating one, save
+   anything new with `abu sound-add`, and record each with `abu sound-use <universe> <id> --work
+   <work id>`, which lists it in `work.json`. `abu:add-or-update-sound` owns the method.
 
 5. **File the work where the universe says.** `universe.json` may declare `workRoot`;
    undeclared means the default, `works/<id>/`. The convention:

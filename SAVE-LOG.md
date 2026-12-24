@@ -1,3 +1,7 @@
+## 2026-12-24: the sound palette (issue 67, unreleased, spec v0.66)
+
+- 2026-12-24 — craft-canon kind `sounds` (§13.3): each brand sound is a saved file bound by digest, with its prompt and settings, role, tone, volume and approval. `sound-find` looks before anything is generated; five writer verbs; packs name sounds by role; lint refuses a work's sound outside the palette. Earned by two videos for one brand that could not share an intro sound. Tests: engine/tests/test_sounds.py, skills/lint-universe/tests/test_sounds.py.
+
 ## 2026-12-08: check-kit --surface, a surface's own palette (unreleased)
 
 - 2026-12-08 — a kit names a product surface's generated theme in `surfacePalettes.<name>.from`, and `abu check-kit ... --surface <name>` adds its colour values to the palette for that run; validate refuses a missing or non-JSON file. The Pluma glow's hues moved into Supertools' roles table (supertools-template#285) and still read as off-palette, because the house tokens were the only palette. Test: engine/tests/test_kit.py.

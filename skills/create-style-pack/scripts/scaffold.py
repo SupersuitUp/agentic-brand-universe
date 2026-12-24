@@ -18,6 +18,7 @@ Usage:
     --max-elements 5 \\
     [--require-entity <canon-entity-id> ...] (SPEC 4.7 requiredEntities: a render in this
                                               pack must bind each via --entity or it refuses)
+    [--sound intro=<sound-id> ...]           (SPEC 13.3: the palette sound for each role)
 
 FROM AN EXPLORE PICK (SPEC v0.62, issue #60): instead of --anchor/--ref, name the explore
 output and the direction the operator picked. Every subject's picked roll becomes a ref
@@ -130,6 +131,9 @@ def main():
     ap.add_argument("--require-entity", action="append", default=[], metavar="ID",
                     help="Canon entity id this pack's law depends on (e.g. north-star-cross). "
                          "generate.py refuses a render in the pack that does not bind it.")
+    ap.add_argument("--sound", action="append", default=[], metavar="ROLE=ID",
+                    help="the palette sound this look uses for a role, e.g. intro=warm-sting (repeatable, SPEC 13.3). "
+                         "`abu validate` refuses an id the universe's palette does not hold.")
     # FROM AN EXPLORE PICK, and the decision behind it (SPEC v0.62, #60).
     ap.add_argument("--from-explore", action="append", default=[], metavar="DIR",
                     help="an explore output dir (or a folder of them, one per subject); "
@@ -146,6 +150,13 @@ def main():
     ap.add_argument("--scope-never", action="append", default=[],
                     help="what it must never depict (repeatable)")
     a = ap.parse_args()
+
+    sounds = {}
+    for pair in a.sound:
+        role, _, sid = (x.strip() for x in pair.partition("="))
+        if not (role and sid):
+            sys.exit(f"scaffold: --sound takes role=sound-id, got {pair!r}")
+        sounds[role] = sid
 
     decided_on = a.decided_on or datetime.date.today().isoformat()
     try:
@@ -249,6 +260,7 @@ def main():
         "textPolicy": a.text_policy,
         "maxElements": a.max_elements,
         **({"requiredEntities": [x.strip() for x in a.require_entity if x.strip()]} if a.require_entity else {}),
+        **({"sounds": sounds} if sounds else {}),
     }
     decided = {"by": a.decided_by, "on": decided_on, "verbatim": list(a.verbatim)}
     if a.scope_use:
