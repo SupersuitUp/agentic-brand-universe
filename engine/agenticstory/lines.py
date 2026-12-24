@@ -48,8 +48,9 @@ import json
 import os
 import re
 import tempfile
+from dataclasses import dataclass
 from pathlib import Path
-from typing import Any
+from typing import Any, Callable
 
 KIND = "lines"
 STANDARD = "https://hypercontext.wiki/standards/lines/v1"
@@ -63,6 +64,20 @@ _QUOTES = str.maketrans({"‘": "'", "’": "'", "“": '"', "”": '"', " ": " 
 
 class LineError(ValueError):
     """A change a writer refuses before touching the record."""
+
+
+@dataclass(frozen=True)
+class Kept:
+    """What differs between two craft kinds that hold approved items under named approvers. The
+    reading, choosing, writing and rolling back of such a record is one implementation, here;
+    `lines` and `sounds` (§13.3) each hand it one of these."""
+    kind: str                                  # the craft kind, and the record's list key
+    item: str                                  # one of them, in a sentence
+    default_file: str
+    check: Callable[[Path, dict], list[str]]   # (root, craft) -> every defect of this kind
+
+
+LINES = Kept("lines", "line", DEFAULT_FILE, lambda root, craft: validate_lines(craft))
 
 
 def norm(text: str) -> str:
@@ -90,15 +105,15 @@ def _date(v: Any) -> bool:
     return True
 
 
-def records(craft: dict) -> list[dict]:
-    """The raw lines records among a store's craft canon, in id order."""
-    return [c.raw for c in sorted(craft.values(), key=lambda c: str(c.id)) if c.kind == KIND]
+def records(craft: dict, kind: str = KIND) -> list[dict]:
+    """The raw records of one kind (lines, unless told otherwise) among a store's craft canon, in id order."""
+    return [c.raw for c in sorted(craft.values(), key=lambda c: str(c.id)) if c.kind == kind]
 
 
-def lines_of(rec: dict) -> list:
-    """A record's `lines` when it is a list, else nothing: a hand-edited record may hold anything
+def lines_of(rec: dict, kind: str = KIND) -> list:
+    """A record's `lines` (or `sounds`) when it is a list, else nothing: a hand-edited record may hold anything
     there, and a reader that lists or validates must report that, never raise on it."""
-    got = rec.get("lines")
+    got = rec.get(kind)
     return got if isinstance(got, list) else []
 
 
@@ -113,7 +128,7 @@ def all_lines(craft: dict) -> list[dict]:
     return [l for r in records(craft) for l in lines_of(r) if isinstance(l, dict)]
 
 
-def _check_decided(where: str, line: dict, approvers: list[str]) -> list[str]:
+def _check_decided(where: str, line: dict, approvers: list[str], item: str = "line") -> list[str]:
     d = line.get("decided")
     if not isinstance(d, dict):
         return [f"{where}: 'decided' is missing (who made it golden, on what date, in what words)"]
@@ -122,11 +137,11 @@ def _check_decided(where: str, line: dict, approvers: list[str]) -> list[str]:
         out.append(f"{where}: decided.by is missing")
     elif approvers and d["by"] not in approvers:
         out.append(f"{where}: decided.by {d['by']!r} is not one of this record's approvers "
-                   f"({', '.join(approvers)}); only an approver makes a line golden")
+                   f"({', '.join(approvers)}); only an approver makes a {item} golden")
     if not _date(d.get("on")):
         out.append(f"{where}: decided.on must be a YYYY-MM-DD date, got {d.get('on')!r}")
     if not _str(d.get("verbatim")):
-        out.append(f"{where}: decided.verbatim is missing; a line with no recorded yes is a candidate")
+        out.append(f"{where}: decided.verbatim is missing; a {item} with no recorded yes is a candidate")
     return out
 
 
@@ -182,6 +197,26 @@ def _loops(nxt: dict[str, str]) -> list[list[str]]:
                 out.append(loop[i:] + loop[:i] + [min(loop)])
         done.update(path)
     return out
+
+
+def _check_instead(where: str, it: dict, status_of: dict, item: str = "line") -> list[str]:
+    """What is wrong with a retired item's `instead`: one defect at most, since each hides the next."""
+    if "instead" not in it:
+        return [f"{where}: 'instead' is missing (the id of a golden or retired {item}, or null with an insteadNote)"]
+    got = it["instead"]
+    if got is None:
+        return [] if _str(it.get("insteadNote")) else [
+            f"{where}: instead is null, so 'insteadNote' must say why nothing replaces it"]
+    if not isinstance(got, str):
+        return [f"{where}: instead must be the id of a golden or retired {item}, or null, got {got!r}"]
+    if got == it.get("id"):
+        return [f"{where}: instead names itself"]
+    if status_of.get(got) not in ("golden", "retired"):
+        # A retired target is allowed: the item it names may itself have been retired since, and
+        # then ITS instead says where to go. Refusing that left a retired line no verb could
+        # re-point, so the line it named could never be retired.
+        return [f"{where}: instead names '{got}', which is not a golden or retired {item}"]
+    return []
 
 
 def validate_lines(craft: dict) -> list[str]:
@@ -243,22 +278,7 @@ def validate_lines(craft: dict) -> list[str]:
             elif status == "candidate" and l.get("decided") is not None:
                 out.append(f"{where}: a candidate carries no 'decided'; a person's yes makes it golden (abu line-bless)")
             if status == "retired":
-                if "instead" not in l:
-                    out.append(f"{where}: 'instead' is missing (the id of a golden or retired line, "
-                               f"or null with an insteadNote)")
-                elif l["instead"] is None:
-                    if not _str(l.get("insteadNote")):
-                        out.append(f"{where}: instead is null, so 'insteadNote' must say why nothing replaces it")
-                elif not isinstance(l["instead"], str):
-                    out.append(f"{where}: instead must be the id of a golden or retired line, or null, "
-                               f"got {l['instead']!r}")
-                elif l["instead"] == lid:
-                    out.append(f"{where}: instead names itself")
-                elif status_of.get(l["instead"]) not in ("golden", "retired"):
-                    # A retired target is allowed: the line it names may itself have been retired
-                    # since, and then ITS instead says where to go. Refusing that left a retired
-                    # line no verb could re-point, so the line it named could never be retired.
-                    out.append(f"{where}: instead names '{l['instead']}', which is not a golden or retired line")
+                out += _check_instead(where, l, status_of)
             elif _str(l.get("text")):
                 key = norm(l["text"])
                 if key in texts:
@@ -295,7 +315,7 @@ def _parse(path: Path, file: str) -> Any:
         raise LineError(f"{file} is not valid JSON ({e}); fix or remove it by hand") from e
 
 
-def load(root: Path, file: str = DEFAULT_FILE) -> tuple[Path, dict | None]:
+def load(root: Path, file: str = DEFAULT_FILE, k: Kept = LINES) -> tuple[Path, dict | None]:
     """ONE record file: its path and its parsed content, or None when the file does not exist.
     Which file a verb changes is `select`'s decision; this only reads the one it is given."""
     path = _confine(root, file)
@@ -304,14 +324,14 @@ def load(root: Path, file: str = DEFAULT_FILE) -> tuple[Path, dict | None]:
     rec = _parse(path, file)
     if not isinstance(rec, dict):
         raise LineError(f"{file} must hold a JSON object, not {type(rec).__name__}; fix it by hand")
-    if rec.get("kind") != KIND:
-        raise LineError(f"{file} is a craft record of kind {rec.get('kind')!r}, not '{KIND}'")
+    if rec.get("kind") != k.kind:
+        raise LineError(f"{file} is a craft record of kind {rec.get('kind')!r}, not '{k.kind}'")
     return path, rec
 
 
-def existing(root: Path) -> list[Path]:
-    """Every lines record file the universe has: each *.json directly in canon/craft holding an
-    object of kind `lines`, in filename order. A file that cannot be read or parsed is not this
+def existing(root: Path, kind: str = KIND) -> list[Path]:
+    """Every record file of one kind the universe has: each *.json directly in canon/craft holding
+    an object of kind `lines` (or `kind`), in filename order. A file that cannot be read or parsed is not this
     function's business and is skipped; the store reports it."""
     craft = (Path(root) / "canon" / "craft").resolve()
     out = []
@@ -320,7 +340,7 @@ def existing(root: Path) -> list[Path]:
             got = json.loads(f.read_text(encoding="utf-8"))
         except (OSError, ValueError):
             continue
-        if isinstance(got, dict) and got.get("kind") == KIND:
+        if isinstance(got, dict) and got.get("kind") == kind:
             out.append(f)
     return out
 
@@ -329,7 +349,8 @@ def _rel(path: Path) -> str:
     return f"canon/craft/{path.name}"
 
 
-def select(root: Path, file: str | None = None, approvers: list[str] | None = None) -> tuple[Path, dict | None]:
+def select(root: Path, file: str | None = None, approvers: list[str] | None = None,
+           k: Kept = LINES) -> tuple[Path, dict | None]:
     """The record a writer verb changes, and its content (None only when the universe has no
     lines record at all, with the default path, which is where `line-add` creates the first one).
 
@@ -342,28 +363,28 @@ def select(root: Path, file: str | None = None, approvers: list[str] | None = No
         refused with their names;
       - `approvers` (--approver) is refused when a record already exists, never ignored.
     """
-    found = existing(root)
+    found = existing(root, k.kind)
     if file:
         path = _confine(root, file)
         match = [f for f in found if path.exists() and f.samefile(path)]
         if not match:
             if path.is_file():
                 _parse(path, file)  # a broken file is refused as what it is
-            raise LineError(f"--record selects an existing lines record; {file} is not one. A verb creates "
-                            f"the universe's first lines record at {DEFAULT_FILE} and never a second one.")
-        path, rec = load(root, _rel(match[0]))
+            raise LineError(f"--record selects an existing {k.kind} record; {file} is not one. A verb creates "
+                            f"the universe's first {k.kind} record at {k.default_file} and never a second one.")
+        path, rec = load(root, _rel(match[0]), k)
     elif len(found) > 1:
-        raise LineError(f"this universe has {len(found)} lines records ({', '.join(_rel(f) for f in found)}); "
+        raise LineError(f"this universe has {len(found)} {k.kind} records ({', '.join(_rel(f) for f in found)}); "
                         f"say which one with --record")
     else:
         # None found may still mean the default file exists and is broken: `load` refuses that
         # by name, so the first line is never written over a file somebody has to repair.
-        path, rec = load(root, _rel(found[0]) if found else DEFAULT_FILE)
+        path, rec = load(root, _rel(found[0]) if found else k.default_file, k)
     if rec is not None:
-        if "lines" in rec and not isinstance(rec["lines"], list):
-            raise LineError(f"{_rel(path)}: 'lines' is not a list; fix the record by hand")
+        if k.kind in rec and not isinstance(rec[k.kind], list):
+            raise LineError(f"{_rel(path)}: '{k.kind}' is not a list; fix the record by hand")
         if approvers:
-            raise LineError(f"this universe already has a lines record; its approvers are "
+            raise LineError(f"this universe already has a {k.kind} record; its approvers are "
                             f"{', '.join(names(rec.get('approvers'))) or '(none listed)'}. Who can approve is "
                             f"changed by the operator in the record file, never by a verb.")
     return path, rec
@@ -381,12 +402,12 @@ def new_record(approvers: list[str], id: str = "brand-lines") -> dict:
             "approvers": list(approvers), "lines": []}
 
 
-def find(rec: dict, lid: str) -> dict:
-    """The line with this id, or LineError."""
-    for l in lines_of(rec):
+def find(rec: dict, lid: str, k: Kept = LINES) -> dict:
+    """The line (or sound) with this id, or LineError."""
+    for l in lines_of(rec, k.kind):
         if isinstance(l, dict) and l.get("id") == lid:
             return l
-    raise LineError(f"no line '{lid}' in {rec.get('id')}; `abu lines <universe>` lists them")
+    raise LineError(f"no {k.item} '{lid}' in {rec.get('id')}; `abu {k.kind} <universe>` lists them")
 
 
 def add(rec: dict, *, id: str, name: str, purpose: str, text: str, audiences: list[str],
@@ -415,12 +436,12 @@ def yes(by: str | None, verbatim: str | None, on: str | None = None) -> dict | N
     return {"by": by, "on": on or datetime.date.today().isoformat(), "verbatim": verbatim}
 
 
-def bless(rec: dict, lid: str, decided: dict) -> dict:
+def bless(rec: dict, lid: str, decided: dict, k: Kept = LINES) -> dict:
     if not decided:
         raise LineError(NO_YES)
-    line = find(rec, lid)
+    line = find(rec, lid, k)
     if line.get("status") != "candidate":
-        raise LineError(f"line '{lid}' is {line.get('status')}, not a candidate; nothing to bless")
+        raise LineError(f"{k.item} '{lid}' is {line.get('status')}, not a candidate; nothing to bless")
     line["status"] = "golden"
     line["decided"] = dict(decided)
     return line
@@ -454,16 +475,18 @@ def reword(rec: dict, lid: str, text: str, decided: dict | None = None) -> dict:
     return line
 
 
-def retire(rec: dict, lid: str, decided: dict, instead: str | None = None, note: str | None = None) -> dict:
+def retire(rec: dict, lid: str, decided: dict, instead: str | None = None, note: str | None = None,
+           k: Kept = LINES) -> dict:
     if not decided:
         raise LineError(NO_YES)
-    line = find(rec, lid)
+    line = find(rec, lid, k)
     if line.get("status") == "retired":
-        raise LineError(f"line '{lid}' is already retired")
+        raise LineError(f"{k.item} '{lid}' is already retired")
     if instead and note:
-        raise LineError("a retired line takes --instead or --note, not both")
+        raise LineError(f"a retired {k.item} takes --instead or --note, not both")
     if not instead and not (note and note.strip()):
-        raise LineError("a retired line names what to say instead: --instead <the id of a golden or retired line>, "
+        raise LineError(f"a retired {k.item} names what to {'say' if k is LINES else 'use'} instead: "
+                        f"--instead <the id of a golden or retired {k.item}>, "
                         "or --note \"why nothing replaces it\"")
     line["status"] = "retired"
     line["decided"] = dict(decided)
@@ -560,8 +583,8 @@ def _put(path: Path, data: bytes) -> None:
         raise
 
 
-def write(root: Path, path: Path, rec: dict) -> list[str]:
-    """Put the record on disk and re-validate the universe. On ANY lines problem the previous
+def write(root: Path, path: Path, rec: dict, k: Kept = LINES) -> list[str]:
+    """Put the record on disk and re-validate the universe. On ANY problem of its kind the previous
     bytes are restored (or the new file removed) and the problems are returned: an empty list
     means the record was written, the universe loaded THIS file for the record's id, and it
     validates. A write that cannot land raises LineError with the file untouched."""
@@ -583,11 +606,11 @@ def write(root: Path, path: Path, rec: dict) -> list[str]:
         rid = rec.get("id", "")
         loaded = store.craft.get(rid)
         shadowed = any(c[0] == rid for c in store.craft_collisions)
-        problems = validate_lines(store.craft)
+        problems = k.check(root, store.craft)
         if shadowed or loaded is None or loaded.raw != rec:
             # Validation above read whatever the store loaded for this id. If that is another
             # file's record, nothing has checked the one just written.
-            problems.insert(0, f"lines {rid}: {path.name} is not the record the universe loaded for this id "
+            problems.insert(0, f"{k.kind} {rid}: {path.name} is not the record the universe loaded for this id "
                                f"(another file declares the same id)")
     finally:
         if problems is None or problems:
