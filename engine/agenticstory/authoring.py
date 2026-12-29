@@ -230,11 +230,26 @@ def scaffold_entity(
         ent["structured"] = {"sheets": {}, "requiredForRender": []}
         ent["prose"] = {"rules": ""}
 
+    from .entity_standard import KINDS, STANDARD
+    if kind in KINDS:  # a thing a picture can show is held to the standard from birth, as a draft (v0.70)
+        ent["structured"].setdefault("invariants", [])
+        ent = {"standard": STANDARD, **ent, "status": "unlocked"}
     return ent
 
 
+def _settle(entity: dict, root, subject_approval: str | None) -> None:
+    """`locked` is a claim with proof behind it (v0.70): the pictures, the details that must never change, and a person.
+    The art alone used to flip it, which is how 113 real records came to name an agent, a placeholder or nobody."""
+    if "standard" not in entity:
+        return
+    from .entity_standard import settle_status
+    gaps = settle_status(entity, root, subject_approval)
+    if gaps:
+        print(f"NOTE: {entity.get('id')} is {entity.get('status')}. Before it can be locked: " + "; ".join(gaps), file=sys.stderr)
+
+
 def lock_shot(entity: dict, shot: str, path: str, recipe: dict | None = None,
-              root=None, look: str | None = None) -> dict:
+              root=None, look: str | None = None, subject_approval: str | None = None) -> dict:
     """Lock a generated reference shot into an entity (mutates + returns it).
 
     For sheet-matrixed kinds (character/prop/motif) this sets
@@ -350,6 +365,7 @@ def lock_shot(entity: dict, shot: str, path: str, recipe: dict | None = None,
     if look is not None:
         looks = entity["structured"]["altLooks"]
         looks[look].setdefault("sheets", {})[shot] = path
+        _settle(entity, root, subject_approval)
         if recipe is not None:
             abspath = (str(pathlib.Path(root) / path)
                        if root and not pathlib.Path(path).is_absolute() else path)
@@ -458,7 +474,7 @@ def lock_shot(entity: dict, shot: str, path: str, recipe: dict | None = None,
         # never be promoted by this tool and had to be hand-flipped in the JSON, which is
         # the hand-editing this module exists to remove. `setting_contract_gaps` is now the
         # single definition, shared with the gate and with `Entity.is_locked_setting`.
-        if not setting_contract_gaps(c, kind):
+        if "standard" not in entity and not setting_contract_gaps(c, kind):
             entity["status"] = "locked"
     else:
         st = entity.setdefault("structured", {})
@@ -486,6 +502,7 @@ def lock_shot(entity: dict, shot: str, path: str, recipe: dict | None = None,
             prior = list(st.get("requiredForRender") or [])
             keys = list(dict.fromkeys(required + prior))
             st["requiredForRender"] = [k for k in keys if sheets.get(k)]
+    _settle(entity, root, subject_approval)
     if recipe is not None:
         abspath = str(pathlib.Path(root) / path) if root and not pathlib.Path(path).is_absolute() else path
         recipe_sidecar_path(abspath).write_text(

@@ -477,6 +477,7 @@ digest it supersedes. If nobody has, the marker is not yours to move.
 - **Read-back:** no shot locks without passing every invariant; DEFECT means regenerate from scratch.
 - **Subject-approval:** a real person stays `realPerson.approval.state: "gated"` after art. This skill NEVER flips it to "approved"; that is the subject's own blessing, recorded separately.
 - **Sensitivity:** the sensitive list is honored on every real-person render.
+- **"Locked" needs a person:** a record that names [the canon entity standard](https://standards.supersuit.co/canon-entity) becomes `status: "locked"` only when its pictures, its `invariants` and `authority.lockedBy` (the person who approved, never an agent) are all there. `lock-shot` prints what is missing; `abu check-entity` lists it.
 - **Idempotent:** locked passers are never regenerated.
 
 ## Not this skill

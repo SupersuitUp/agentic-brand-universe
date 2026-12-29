@@ -57,6 +57,7 @@ class TestStatesAreDeclarable(unittest.TestCase):
         at render time, differently every spread."""
         ent = vm()
         self.assertEqual(ent["contract"]["emptyPlatesExpected"], 3)
+        ent["authority"]["lockedBy"], ent["structured"]["invariants"] = "Ada Reyes", ["one fixed detail"]  # v0.70
         ent["contract"].update({"map": "m", "blocking": "b", "dressing": "d"})
         for shot in ("blueprint", "master", "strained"):
             lock_shot(ent, shot, f"reference/a-shelter/{shot}.png")

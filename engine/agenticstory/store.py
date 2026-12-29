@@ -84,7 +84,7 @@ class CanonStore:
         self.manifest = json.loads(man.read_text(encoding="utf-8"))
         for f in sorted((self.dir / "canon" / "entities").glob("*.json")):
             e = Entity.from_dict(json.loads(f.read_text(encoding="utf-8")))
-            self.entities[e.id] = e
+            self.entities[e.id if isinstance(e.id, str) else f.stem] = e  # `validate` names an id that is not text
         craft_dir = self.dir / "canon" / "craft"
         if craft_dir.exists():
             declared_in: dict[str, str] = {}
@@ -174,6 +174,11 @@ class CanonStore:
     def validate_canon(self) -> list[str]:
         from .wardrobe import lookbooks as _lookbooks, validate_wardrobe
 
+        # A record that names the standard and has the wrong JSON shape would crash the readers below (v0.70).
+        from .entity_standard import malformed_records
+        shape = malformed_records(self.dir / "canon" / "entities")
+        if shape:
+            return shape
         problems: list[str] = []
         # Lookbooks and the wardrobe blocks that bind them. Checked here rather than in
         # a separate verb because a binding to a lookbook that is not on disk reads as a
@@ -186,6 +191,8 @@ class CanonStore:
             problems += validate_wardrobe(e, set(books))
         for e in self.entities.values():
             problems += e.validate(subject_approval=self.subject_approval)
+        from .entity_standard import validate_entities
+        problems += validate_entities(self)
         for c in self.craft.values():
             problems += c.validate()
         # Two files, one id: the dict above holds only the later one, so every reader (this

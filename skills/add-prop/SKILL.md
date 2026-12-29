@@ -52,7 +52,7 @@ With no `node`, the engine runs directly: `PYTHONPATH="${ABU%/}/engine" python3 
    - **A code-drawn scale plate is the cheapest way to get the ratios right.** Model the object beside a desk, a mug and a spread hand in a `massing` spec (`add-generator`) and render it: deterministic, free, and it gives you a reference image to pass as well as the numbers to write down.
 
 5. **Write the generation prompts.** Create `reference/<id>/prompts.md`: a **hero** shot (the object cleanly framed, its full form visible) and a **detail** crop (a tight close-up on the load-bearing feature). Each prompt: (a) passes `identity.register.anchor` FIRST and bakes `register.rejectedPoles` as negatives; (b) states the invariant that must never drift; (c) names the target output path `reference/<id>/<shot>.png`. These are what `shoot-references` will run.
-6. **Validate + commit.** `abu validate <universe>` stays green. Commit the entity + reference dir + prompts.md. Report `lock_level: stub` and that the next step is `shoot-references <universe> <id>`.
+6. **Validate + commit.** `abu validate <universe>` stays green. Then run `abu check-entity <universe> <id>`: it holds the record to [the canon entity standard](https://standards.supersuit.co/canon-entity) and lists what is still needed before it can be locked. Commit the entity + reference dir + prompts.md. Report `lock_level: stub` and that the next step is `shoot-references <universe> <id>`.
 
 ## Gates honored
 - **Reuse-first** (step 1): never invent a second prop an existing entity already covers.

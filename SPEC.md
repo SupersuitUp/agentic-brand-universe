@@ -1,10 +1,18 @@
 # Agentic Brand Universe — Cartridge Spec
 
-**v0.69 - 2026-12-29.** The version-controlled brand-universe (cartridge) format: the first-principles
+**v0.70 - 2026-12-29.** The version-controlled brand-universe (cartridge) format: the first-principles
 architecture for a brand as version-controlled canon + golden assets, agentically writable,
 composable, and evolvable, rendered into any deliverable. Home: `agenticbranduniverse.com`.
 Reference implementations: the Nation of Fire universe (storybooks) and Build on Anthropic (a
 documentation brand: explanatory plates, ink-line illustration, share cards, a slide deck).
+
+> **v0.70 changelog - A character, place or object names its standard, and "locked" needs proof.**
+> On 2026-12-29, §4.1 lets an entity a picture can show carry `"standard":
+> "https://hypercontext.wiki/standards/canon-entity/v1"` ([the canon entity
+> standard](https://standards.supersuit.co/canon-entity)). `abu check-entity <universe> <id>` holds one record to
+> it, and `validate` holds every record that names it. `add-entity` writes it, with `status: "unlocked"`. In such a
+> record `status: "locked"` needs its pictures, its `invariants`, and a person and a day in `authority`, and
+> `lock-shot` no longer sets it without them. A record with no `standard` validates, locks and renders as before.
 
 > **v0.69 changelog - A style pack names its standard, and is checked wherever it lives.**
 > On 2026-12-29, §4.7 lets a pack carry `"standard": "https://hypercontext.wiki/standards/style-pack/v1"`
@@ -1662,6 +1670,7 @@ count, a paper colour, a line weight, an ink density.
 ### 4.1 Canon Entity
 ```jsonc
 {
+  "standard": "https://hypercontext.wiki/standards/canon-entity/v1",   // a new drawn entity carries it (v0.70)
   "id": "jerry-man",                       // stable slug, unique in the universe
   "kind": "character",                     // character | setting | visual-metaphor | doctrine | motif | beat | prop | group
   "originStory": "golden-path-book",       // where it entered canon
@@ -1738,6 +1747,35 @@ count, a paper colour, a line weight, an ink density.
   (Brenda, Russ, Nait, Panama, Apostle Lee) need the photo stack, approval state, sensitive list,
   activity-wardrobe eras, and exact group counts — the multi-ref rule, the subject-approval gate, and
   the group-lineup lesson all live here.
+
+**Held to a standard (v0.70): `abu check-entity <universe> <id> [--json]`.** A record that names the standard is
+checked by `validate` too. Every stamped record: `kind` is one a picture can show (`character`, `setting`,
+`visual-metaphor`, `prop`, `motif`, `group`); `status` is `unlocked`, `candidate` or `locked`; `id` is kebab-case and is
+the file's name, because the store keeps one record per id and a second file with the same id silently replaced the first;
+every picture in `sheets`, `altLooks` and `contract` is a plain path (§4.7) to a picture inside `assetRoot`; every
+`photoStack` entry is a photograph there or a folder with one in it; `requiredForRender` names only pictures that exist; no
+other file, stamped or not, declares the same id; an archive has a real day, and its `supersededBy` names another record.
+An empty slot is a picture not made yet, and is allowed. A stamped record with the wrong JSON shape is reported first and
+alone, because nothing else can be read off it.
+
+**`locked` is a claim, so it needs proof.** `entity_standard.lock_gaps` is the one list: `invariants` that are not empty;
+`authority.lockedBy` that names a person and `lockedOn` that is a real day; for a place or visual-metaphor, a complete
+contract (`setting_contract_gaps`); for the rest, a picture in every slot the
+kind's minimum names (§12: `forward-fullbody` and `face-neutral`, or `hero`) and a `requiredForRender` that lists
+them (or `requiredForRenderOnLock`, for one argued across states), unless a prop, motif or group has an `implementation`
+(§4.1.1) that draws it; for a character, a face in every `altLooks` entry, because a look
+drops the base face unless its `keepSheets` names it; and for a real person, an `approved` approval with a name and a day.
+Only the universe's own policy waives that last one: a record that writes `none-required` for itself is refused, draft or not.
+
+`lock-shot` promotes a stamped record only when that list is empty, prints what is left when it is not, takes `locked` back
+from a record that lost its proof, and never ends a `candidate`, which waits for a person. It also resolves its path under
+`assetRoot` now, like every reader. A placeholder (`TODO-you`) and an agent's name (`claude-autonomous`, `agent-readback`)
+are not a person. The rule is "a person"; the forms the tool recognises may grow. The check reads the name and cannot prove
+that the person looked.
+Exit 0 clean, 1 with defects, 2 when there is no record to read.
+
+**Earned 2026-12-29.** Of 602 real drawn records, 113 that were not marked as drafts named no person as the approver (an
+agent, a placeholder or nobody); 97 had no `invariants`, and 72 had no day.
 
 ### 4.1.1 Reference implementation: when the element already exists as something other than prose (v0.57)
 

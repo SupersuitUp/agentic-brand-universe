@@ -52,6 +52,7 @@ class TestScaleAlias(unittest.TestCase):
     def test_following_the_scaffold_reaches_locked(self):
         """The whole point: shoot every slot the scaffold names, and the entity locks."""
         ent = _full_contract(scaffold_entity("visual-metaphor", "a-room", "A Room", origin_story="s"))
+        ent["authority"]["lockedBy"], ent["structured"]["invariants"] = "Ada Reyes", ["one fixed detail"]  # v0.70
         for shot in ("turnaround", "blueprint", "empty-c1", "scale"):
             lock_shot(ent, shot, f"reference/a-room/{shot}.png")
         missing = [f for f in SETTING_CONTRACT_FIELDS

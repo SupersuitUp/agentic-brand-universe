@@ -3,6 +3,19 @@
 The npm package `@supersuit/abu` is the ABU engine at the same version as the `abu` Claude plugin;
 both are released by one `vX.Y.Z` tag. The full record of every version is [SAVE-LOG.md](./SAVE-LOG.md).
 
+## 1.56.0 (2026-12-29)
+
+- Characters, places and objects (spec v0.70): a record names [the canon entity
+  standard](https://standards.supersuit.co/canon-entity), and `abu check-entity <universe> <id>` holds it to it.
+  `abu validate` checks every record that names it. `abu add-entity` writes it for you.
+- In such a record, "locked" needs its pictures, the details that must never change, and a person's name with a day. An
+  agent's name or a placeholder is refused. `abu lock-shot` says what is missing instead of locking early.
+- In such a record, a real person's own approval needs a name and a day, and only the brand universe can waive it. Another
+  look of a character, such as a winter coat, must keep a picture of the face.
+- `abu lock-shot` finds a picture under `assetRoot`, like every other verb.
+- Records without the standard work as before. One whose `realPerson.approval` is plain text is
+  now reported by `abu validate`, which used to crash on it.
+
 ## 1.55.0 (2026-12-29)
 
 - Style packs (spec v0.69): a pack names [the style pack standard](https://standards.supersuit.co/style-pack), and

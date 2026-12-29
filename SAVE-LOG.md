@@ -1,3 +1,7 @@
+## 2026-12-29: a character, place or object names its standard, and "locked" needs proof (v1.56.0, spec v0.70)
+
+- 2026-12-29 v1.56.0: `abu check-entity` and `validate` hold a record to the canon-entity standard, `add-entity` writes it, and `lock-shot` locks a stamped record only with pictures, invariants and a named person. Earned by reading 602 real records: 113 named no person as approver, 97 had no invariants and 72 had no day.
+
 ## 2026-12-29: a style pack names its standard, and is checked wherever it lives (v1.55.0, spec v0.69)
 
 - 2026-12-29 v1.55.0: `abu check-pack` holds any style pack to the style-pack standard, `generate.py` refuses a broken one and hands back the pack's gate with every picture. Earned by reading 25 real packs: 12 named no text policy, 21 recorded no approval, and nothing checked a pack outside a universe.

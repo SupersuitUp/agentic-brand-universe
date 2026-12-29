@@ -66,6 +66,7 @@ class TestBlueprintWaived(unittest.TestCase):
 
     def test_lock_shot_promotes_a_waived_metaphor(self):
         ent = _vm(blueprintWaived="organic, no fixed geometry")
+        ent["authority"]["lockedBy"], ent["structured"]["invariants"] = "Ada Reyes", ["one fixed detail"]  # v0.70
         lock_shot(ent, "master", "reference/a-spring/master.png")
         lock_shot(ent, "lit", "reference/a-spring/lit.png")
         self.assertEqual(ent["status"], "locked")

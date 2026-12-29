@@ -685,7 +685,8 @@ class Entity:
             # dishonest choice, since 'approved' asserts a blessing nobody ever asked for and
             # 'gated' reinstates the very gate the universe retired.
             if subject_approval != "none-required":
-                if (rp.get("approval") or {}).get("state") not in ("gated", "approved", "none-required"):
+                ap = rp.get("approval")  # an older record may hold plain text here, which is a problem, not a crash
+                if (ap if isinstance(ap, dict) else {}).get("state") not in ("gated", "approved", "none-required"):
                     p.append(
                         f"{self.id}: realPerson.approval.state must be "
                         f"'gated', 'approved', or 'none-required'"

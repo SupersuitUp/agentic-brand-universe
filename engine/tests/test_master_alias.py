@@ -63,6 +63,7 @@ class TestMasterAlias(unittest.TestCase):
         """The whole point. Shoot the matrix SPEC 12 describes for this kind and the
         entity promotes itself, with no hand-edit of the JSON."""
         ent = _vm()
+        ent["authority"]["lockedBy"], ent["structured"]["invariants"] = "Ada Reyes", ["one fixed detail"]  # v0.70
         for shot in ("blueprint", "master", "strained", "beside-the-house", "let-go"):
             lock_shot(ent, shot, f"reference/a-shelter/{shot}.png")
         self.assertEqual(setting_contract_gaps(ent["contract"]), [])
