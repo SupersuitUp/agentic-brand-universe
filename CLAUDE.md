@@ -52,7 +52,7 @@ would use at the moment you need it.
 | **backfill prompts onto old plates** | `shoot-references/scripts/backfill_prompts.py` |
 | **judge a slot against its golden** | `judge-slot/scripts/judge.py` |
 | **record or change an approved sentence** (a tagline, the one-line answer to "what is this", a credential) | `abu line-add` / `line-bless` / `line-reword` / `line-retire` (engine verbs), listed by `abu lines <universe>`. Never hand-edit `canon/craft/brand-lines.json`: the verbs keep version and history true and roll back a write `validate` would refuse. |
-| **find or save a sound effect** (an intro sting, a whoosh, a tick, an error buzz) | `abu sound-find <universe> <role or name>` FIRST: it prints the saved file, or says nothing is saved. Then save what you made with `abu sound-add` (file, prompt, settings, role, tone, volume); `sound-bless` / `sound-adjust` / `sound-retire` change one, `sound-use` records the work that played it, `abu sounds` lists. Never re-run a prompt to get a sound back: it comes back different. |
+| **find or save a sound effect** (a warm sting, a whoosh, a tick) | Run `abu sound-find <universe> <role or name> --json` first. Check `usage`, `for`, `notFor` and approval even for a pack choice or replacement. On a miss read `abu kit <universe> --json` before making one. Use `sound-add --for` with a prompt and settings, source or recipe. Keep raw takes in `reference/sounds/takes/`. `sound-usage` records the approved score. See `add-or-update-sound`. |
 | **voice-check a manuscript before locking** | `voice-gate/scripts/voice_gate.py <universe> <manuscript.md>` — rules fetched from https://garysheng.com/voice.md; fails on unadjudicated findings, waivable with a written reason |
 | **find what a session hand-rolled** | `pave-the-path/scripts/detect_handroll.py [dir]` from ANY directory (default: the cwd); `--since <ref>` scans only the scripts a git diff touched, so a consuming repo (books platform, a site, a print export) can run it as a pre-commit or CI step |
 | **install the framework for someone** | `onboard/scripts/install.py` |
@@ -67,7 +67,7 @@ Engine verbs (`python3 -m agenticstory.cli <verb>` from `engine/`):
 `wardrobe` · `lock-shot` · `archive` · `import-asset` · `add-entity` · `add-look` · `build-canon` ·
 `build-docs` · `backfill-provenance` · `massing` · `elevation` · `land` · `init` ·
 `lines` · `line-add` · `line-bless` · `line-reword` · `line-retire` ·
-`sounds` · `sound-find` · `sound-add` · `sound-bless` · `sound-adjust` · `sound-retire` · `sound-use`
+`sounds` · `sound-find` · `sound-add` · `sound-bless` · `sound-adjust` · `sound-retire` · `sound-use` · `sound-usage`
 
 ## Rendering a named person: ALWAYS use the look binding
 

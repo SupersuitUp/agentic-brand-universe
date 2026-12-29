@@ -97,7 +97,7 @@ answers questions about it, and refuses renders whose references do not exist on
 | `crossovers` | list the crossovers an entity appears in |
 | `elevation` | render an OBJECT's blueprint as a code-built 2D elevation sheet from a declarative spec (deterministic, no model, no cost) |
 | `import-asset` | bring an asset made OUTSIDE this universe INTO it, writing its provenance chain as a side effect of the copy |
-| `init` | scaffold a new universe (conforms to spec v0.66) |
+| `init` | scaffold a new universe (conforms to spec v0.67) |
 | `kit` | list the brand's pieces and no-gos (SPEC §13.1 kit records) |
 | `land` | merge a finished work branch home, or queue it if that is not safe yet |
 | `line-add` | add a golden line: a candidate, or golden when it arrives with --by and --verbatim |
@@ -115,13 +115,14 @@ answers questions about it, and refuses renders whose references do not exist on
 | `relations` | list an entity's typed relations |
 | `report` | file what ABU got wrong: prints (or --open opens) a pre-filled GitHub issue; nothing is sent until you press submit |
 | `seed` | write a brand direction into a scaffolded universe (palette, type, mark, brief, surfaces) |
-| `sound-add` | save a sound into the palette: a candidate, or golden when it arrives with --by and --verbatim |
-| `sound-adjust` | change a sound's default volume, tone or role; a golden sound keeps what it was |
+| `sound-add` | save a sound, when to play it and its recipe, prompt with settings or source |
+| `sound-adjust` | change when to use a sound, its volume, tone or role. A golden sound keeps what it was |
 | `sound-bless` | a person's yes makes a candidate sound golden |
-| `sound-find` | reuse first: the saved file for a role, id or name (exit 1: nothing saved, 2: several, say which) |
+| `sound-find` | find a file and when to play it by role, id or name (exit 1 for none, 2 for several) |
 | `sound-retire` | retire a sound, naming the sound to use instead; its file stays |
+| `sound-usage` | approve how to use the whole palette, including when to stay silent |
 | `sound-use` | record that a work used a sound |
-| `sounds` | list the brand's saved sounds and the works that used them (SPEC §13.3 sounds records) |
+| `sounds` | list palette guidance, saved sounds and the works that used them (SPEC §13.3) |
 | `unarchive` | put a retired entity back in service |
 | `validate` | typecheck a universe against the spec schema |
 | `wardrobe` | resolve what named characters are WEARING: which lookbooks apply, their aesthetic, variety rules, negatives and gate |
@@ -188,6 +189,7 @@ Headlines only, parsed from `SPEC.md`. Read the spec for the full text of any en
 <!-- BEGIN GENERATED: spec-changelog -->
 | Version | What changed |
 |---|---|
+| v0.67 | Sounds say when to use them and where they came from. |
 | v0.66 | the sound palette: a universe keeps each sound as a file, and a look names > its sounds by role. |
 | v0.65 | a lines record names its standard, and rewording or retiring a line prints > every place that still carries an earlier wording. |
 | v0.65 | a published recipe carries no private path. |

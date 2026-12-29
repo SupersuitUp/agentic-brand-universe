@@ -1,6 +1,6 @@
 ---
 name: add-or-update-sound
-description: Find, save or change ONE sound of a brand (an intro sting, a transition whoosh, a check tick, an error buzz, a celebration) in a universe's sound palette (SPEC 13.3, craft-canon kind `sounds`). Looks for a saved sound by role or name BEFORE anything is generated, saves a newly made one as a file with the prompt and settings that made it, and blesses, adjusts or retires one with who said yes, when and in what words. Use when a video, app or page needs a sound effect ("what's our intro sound", "use the same whoosh as last time", "add sound effects to this video"), when a sound was just generated and should be kept ("save that sound", "keep that one", "that's our intro"), or when the brand stops using one ("we don't use that sting anymore"). Generic and universe-parameterized: pass the target universe. NOT for generating audio (any tool can make it, this saves it), NOT for narration or music tracks of one work, and NOT for naming a look's sounds by role (create-style-pack).
+description: Find, save or change ONE sound of a brand (an intro sting, a transition whoosh, a check tick, an error buzz, a celebration) in a universe's sound palette (SPEC 13.3, craft-canon kind `sounds`). Looks for a saved sound by role or name BEFORE anything is generated, checks when it fits, and saves the file with its origin. Records who approved a sound or the whole palette, when and in what words. Use when a video, app or page needs a sound effect ("what's our intro sound", "use the same whoosh as last time", "add sound effects to this video"), when a sound was just generated and should be kept ("save that sound", "keep that one", "that's our intro"), or when the brand stops using one ("we don't use that sting anymore"). Generic and universe-parameterized: pass the target universe. NOT for generating audio (any tool can make it, this saves it), NOT for narration or music tracks of one work, and NOT for naming a look's sounds by role (create-style-pack).
 ---
 
 # Add or update a sound
@@ -22,58 +22,74 @@ With no `node`, the engine runs directly: `PYTHONPATH="${ABU%/}/engine" python3 
 
 ## Inputs
 
-- The target universe (a path containing `universe.json`).
-- What the sound is for: its role (`intro`, `outro`, `transition`, `check`, `error`, `celebration`,
-  or the brand's own kebab-case role) and its tone (`warm`, `professional`, `comedic`, ...).
-- For anything golden: the person's yes, in their own words, and the date. A sound nobody has
-  approved is a candidate, and saving a candidate is right: the next work can still find it.
+Bring the universe that holds `universe.json`, the moment in the work and a role or sound name.
+For example, the role is `intro`. The moment is the title card before anyone speaks.
+For an approval, bring the approver's name, date and exact words. Save an unapproved take as
+a candidate so the next work can find it.
 
 ## Method
 
-1. **Ask the palette first, always.** `abu sound-find <universe> <role or name> [--tone T] [--pack <style pack>]`
-   - Exit 0: use the file it prints, at the volume it prints, and go to step 4.
-   - Exit 2: several fit. Pick by id, `--tone` or `--pack`; when none decides it, ask the person.
-     Never take the first one.
-   - Exit 1: nothing is saved. Only now make one, with whatever tool the work uses.
-2. **Save what was made, the moment it is made.**
-   `abu sound-add <universe> --id <kebab-id> --name "<name>" --role <role> --tone <tone> --volume <0 to 1> --file <path> --prompt "<the exact prompt>" --setting model=<model> --setting seconds=<n>`
-   Give every setting that was used. For a recorded or licensed sound use `--source "<where it came
-   from>"` in place of the prompt. Add `--by "<name>" --verbatim "<their words>"` when a person
-   already said yes. The first sound in a universe also needs `--approver "<Full Name>"`, once per
-   person whose yes counts: ask who that is, never guess it.
-3. **A person approves a candidate.** `abu sound-bless <universe> <id> --by "<name>" --verbatim "<their words>"`.
-4. **Record the use.** `abu sound-use <universe> <id> --work <work id>`, or `--work <repo>:<path>`
-   for a video that lives outside the universe.
-5. **Change how it sits.** `abu sound-adjust <universe> <id> --volume 0.2` (or `--tone`, `--role`).
-   A golden sound needs `--by` and `--verbatim`, and keeps what it was.
-6. **A better take, or a sound the brand dropped.** Save the new take as its own sound, then
-   `abu sound-retire <universe> <old id> --by "<name>" --verbatim "<their words>" --instead <new id>`,
-   or `--note "<why nothing replaces it>"`. The old file stays: finished works still play it.
-7. **Read it back** with `abu sounds <universe>`, and commit the record and the audio file by name.
+1. **Find the file first.** Run `abu sound-find <universe> <role or name> [--tone T] [--pack P] --json`.
+   - Exit 0 means the file exists. Go to step 2.
+   - Exit 2 lists several matches. Compare their guidance. Narrow by id, tone or pack.
+     Ask the person if the choice is still unclear.
+   - Exit 1 means no file was found. Read `usage` and the note. Restore a lost file from
+     version control. For a new sound, go to step 3.
+2. **Check the moment before playing anything.** Read the palette's `usage`, the sound's
+   `for` and `notFor`, its `status` and the approval in `decided`. Do this for a sound a
+   Style Pack names and for the replacement of a retired sound. A match can be wrong for the
+   scene. If speech starts on the opening frame and the warm sting needs a silent title,
+   leave it out. If an older sound lacks guidance, establish the intended use first.
+   A candidate needs an approver's yes before use in a work. Play the approved file at its
+   recorded volume only when it fits. Go to step 6.
+3. **Check the kit before making a sound.** Run `abu kit <universe> --json`. The kit's `noGos`
+   (§13.1) is the only home for brand refusals such as "no metal sounds". Respect silence
+   and the cue count in `usage`. Make a new sound only when the work calls for one.
+4. **Save the file and its origin.** For an edit, keep the raw take in
+   `reference/sounds/takes/` first. Several sounds can use it. Never add the raw take to
+   `sounds[]`. Write a [v1](https://hypercontext.wiki/standards/recipe/v1) or
+   [v2 recipe](https://hypercontext.wiki/standards/recipe/v2) for the edit. Record the
+   steps, the final file's SHA-256 and the source paths relative to the recipe. Keep
+   every referenced file inside the universe. For example, the first add could be
 
-## What the verbs refuse, and what to do
+   ```sh
+   abu sound-add "$universe" --id warm-sting --name "Warm sting" --role intro --tone warm --volume 0.25 --for "Play once as the opening title appears." --not-for "Stay silent if the speaker has started." --file edit.mp3 --recipe edit.mp3.recipe.json --approver "Ada Reyes"
+   ```
 
-- **"say how the sound was made"**: pass the prompt and at least one setting. If they are lost, say
-  that as the source (`--source "generated, prompt not kept"`). Never invent a prompt.
-- **"not one of this record's approvers"**: save it as a candidate and put it in front of an
-  approver. Never add a name to `approvers` to get past this.
-- **"has the same file contents as sound ..."**: it is already saved. Use that id.
-- **"already has a sound"** or **"already exists and is not overwritten"**: a different take is a
-  new sound with its own id.
-- **"is not the sound that was saved"** (from `validate`): the file changed after it was recorded.
-  Restore the file from git, or save the new one under its own id.
-- **"id is also a role"**: name the sound itself (`warm-sting`), not the job it does (`intro`).
-- **"--record selects an existing sounds record"**, **"this universe has N sounds records"**,
-  **"who can approve is changed by the operator"**: these are the lines record's own rules. See
-  `add-or-update-line`.
+   Give `--approver` only on the first add, once for each person whose yes counts. Ask if
+   unknown. For an unedited generation replace `--recipe` with the exact `--prompt` and each
+   `--setting key=value`. For a recording or licensed sound use `--source` alone for its
+   origin. Never invent a prompt. Every add needs `--for`. Use `--not-for` for exceptions.
+5. **Record approval.** Use `abu sound-bless <universe> <id> --by B --verbatim V [--on DATE]`
+   after an approver hears and approves a candidate. For an older candidate, supply missing
+   guidance first with `abu sound-adjust <universe> <id> --for "when to play it"`.
+   If approval came before the add, give the same approval flags on the add. Repeat step 2.
+6. **Record each use.** Run `abu sound-use <universe> <id> --work <work id>` or use
+   `--work <repo>:<path>` for a work outside the universe.
+7. **Verify.** Read back `abu sounds <universe>` and run `abu validate <universe>`.
+   Keep the record, audio, recipe and its inputs together in version control.
+
+## Changes
+
+- Use `abu sound-usage <universe> --text T --by B --verbatim V [--on DATE] [--record PATH]`
+  for the palette's cue count, silence, layers and variation. Every change needs approval.
+  The previous text stays in `usage.history`.
+- Use `abu sound-adjust <universe> <id>` with `--for`, `--not-for`, `--volume`, `--tone`
+  or `--role`. A candidate changes freely. A golden sound needs `--by` and `--verbatim`.
+  Its history keeps the old values. A missing old value appears as `null`.
+- Save a different edit as a new sound. Use
+  `abu sound-retire <universe> <old id> --by B --verbatim V --instead <new id>` or
+  `--note "why nothing replaces it"`. Keep the retired file and record for existing works.
 
 ## Refusals
 
-- **Never regenerate a sound to get it back.** It will be a different sound.
-- **Never make a sound golden on your own reading, and never compose `--verbatim`.** Golden is a
-  person's recorded yes to a sound they heard.
-- **Never delete a retired sound's file or its record.**
-- **Never hand-edit** `sha256`, `history`, `decided` or `approvers`.
+- Never regenerate a sound to get it back. If the digest changed, restore the saved file
+  or give the new sound its own id. If the bytes already exist, check that sound in step 2.
+- Never overwrite a file or hand-edit `sha256`, `history`, `decided` or `approvers`.
+  If a recipe input is missing, restore it and check its path before retrying.
+- Never compose a yes. If the person is outside the approver list, save a candidate and
+  ask an approver. Use `--record` to choose an existing palette when there are several.
+- Name the sound itself (`warm-sting`). An id cannot also be a role (`intro`).
 
 <!-- BEGIN GENERATED: report -->
 ## When this skill misfires, offer to report it

@@ -1,10 +1,16 @@
 # Agentic Brand Universe — Cartridge Spec
 
-**v0.66 — 2026-12-24.** The version-controlled brand-universe (cartridge) format: the first-principles
+**v0.67 - 2026-12-29.** The version-controlled brand-universe (cartridge) format: the first-principles
 architecture for a brand as version-controlled canon + golden assets, agentically writable,
 composable, and evolvable, rendered into any deliverable. Home: `agenticbranduniverse.com`.
 Reference implementations: the Nation of Fire universe (storybooks) and Build on Anthropic (a
 documentation brand: explanatory plates, ink-line illustration, share cards, a slide deck).
+
+> **v0.67 changelog - Sounds say when to use them and where they came from.**
+> On 2026-12-29, §13.3 adds `for` and `notFor` to each sound and approved `usage` to the palette.
+> An edited sound can point to a recipe beside its file. New records name the
+> [sounds standard](https://hypercontext.wiki/standards/sounds/v1). Older records still validate
+> without `standard` or `for`. Use `sound-adjust --for` before approving an older candidate.
 
 > **v0.66 changelog — the sound palette: a universe keeps each sound as a file, and a look names
 > its sounds by role.** §13.3: a craft-canon record of the new kind `sounds` holds each saved sound
@@ -3451,87 +3457,149 @@ Earned 2026-10-13 on continental-works. Gary: "if you don't create the provenanc
 surfaces and the goldens, there's the opportunity for drift is just so natural, even for a
 two-person team that's evolving quickly."
 
-### 13.3 The sounds: a brand's sound palette (v0.66)
+### 13.3 The sounds: a brand's sound palette (v0.67)
 
-A generated sound cannot be recovered from its prompt: the same prompt makes a different sound
-every time. Only the saved file keeps it. Before v0.66 a universe held no sound, so each video
-invented its own and one brand sounded different from one video to the next.
+**The file is the sound.** A second video once needed the first video's intro. The same prompt
+made a different take. Saving the file solved that problem (#67). But a script still had to
+squeeze "edited from" into a settings field. A stranger's agent saw only one word, `intro`.
+Should it play a sting if the speaker starts on the first frame?
 
-A sounds record is a craft-canon record with `"kind": "sounds"`. It is kept the way a lines record
-is (§13.2): the same named `approvers`, the same three statuses, the same `decided`, the same rule
-that a verb creates the first record (here `canon/craft/brand-sounds.json`) and never a second, and
-the same write guarantee. Everything below is what a sound has and a sentence does not.
+A `sounds` record answers both questions. It lives in `canon/craft/brand-sounds.json` by default.
+Like §13.2, it lists who can approve changes. A verb creates only the first record. Use
+`--record <path>` to select an existing one if there are several. A refused write restores the
+previous record. The digest below stands for the full SHA-256 of the saved file.
 
-```jsonc
+```json
 {
-  "id": "brand-sounds", "kind": "sounds", "name": "...", "summary": "...",
-  "approvers": ["Ada Reyes"],                 // whose yes makes a sound golden
+  "id": "brand-sounds",
+  "kind": "sounds",
+  "standard": "https://hypercontext.wiki/standards/sounds/v1",
+  "name": "Sound palette",
+  "summary": "Short cues for narrated work.",
+  "approvers": ["Ada Reyes"],
+  "usage": {
+    "text": "Use at most two cues. Leave the close silent. Never layer cues. Vary the second cue.",
+    "decided": {"by": "Ada Reyes", "on": "2026-12-29", "verbatim": "Yes, two at most. Let the close breathe."},
+    "history": [{"was": "Use one cue.", "replacedOn": "2026-12-29", "replacedBy": "Ada Reyes"}]
+  },
   "sounds": [{
-    "id": "warm-sting",                        // kebab-case, and never a role's name
+    "id": "warm-sting",
     "name": "Warm sting",
-    "role": "intro",                           // intro | outro | transition | check | error | celebration, or the brand's own
-    "tone": "warm",                            // one tag: warm, professional, comedic, ...
-    "status": "golden",                        // candidate | golden | retired
-    "file": "reference/sounds/warm-sting.mp3", // inside the universe
-    "sha256": "...",                           // the yes is to these bytes
-    "volume": 0.25,                            // default under narration: above 0, up to 1 (the file's own level)
-    "made": { "prompt": "a warm brass sting", "settings": { "model": "...", "seconds": 2 } },
-                                               // or { "source": "..." } for a sound that was not generated
-    "decided": { "by": "Ada Reyes", "on": "2026-12-20", "verbatim": "yes, that is our intro" },
-    "usedIn": ["a-site:videos/launch"],        // works OUTSIDE this universe, <repo>:<path>
-    "history": [{ "was": { "volume": 0.3 }, "replacedOn": "2026-12-20", "replacedBy": "Ada Reyes" }],
-    "instead": "another-sound-id"              // retired only, or null plus "insteadNote"
+    "role": "intro",
+    "for": "Play once as the opening title appears.",
+    "notFor": "Stay silent if the speaker has started.",
+    "tone": "warm",
+    "status": "golden",
+    "file": "reference/sounds/warm-sting.mp3",
+    "sha256": "...",
+    "volume": 0.25,
+    "made": {"recipe": "reference/sounds/warm-sting.mp3.recipe.json"},
+    "decided": {"by": "Ada Reyes", "on": "2026-12-29", "verbatim": "Yes, skip the sting if I am speaking."},
+    "history": [{"was": {"notFor": null}, "replacedOn": "2026-12-29", "replacedBy": "Ada Reyes"}],
+    "usedIn": ["a-site:videos/launch"]
   }]
 }
 ```
 
-**The file is the sound.** `made` says how it came to be and is never a way to get it back. The
-digest binds the record to the bytes a person approved. A different take is a different sound with
-its own id; the old one is retired with `instead` naming the new one. A retired sound keeps its
-file, because a finished work may still play it.
+#### When to play a sound
 
-**Which works used a sound is one fact, kept in one place.** A work inside the universe lists its
-sounds in its own `work.json`, `"sounds": ["warm-sting"]`. A work that lives elsewhere (a video in
-a site's repo) is listed in the sound's `usedIn`. `abu sound-use <universe> <id> --work <work>`
-writes the right one, and `abu sounds` shows both together.
+- `role` is the lookup key. Use `intro`, `outro`, `transition`, `check`, `error`, `celebration`
+  or a role of your own. `for` describes the moment in plain words. Optional `notFor` says when
+  to leave this sound out. Both must be non-empty strings when present.
+- A new record names the [sounds standard](https://hypercontext.wiki/standards/sounds/v1).
+  That URL is the only valid `standard`. Every candidate, golden sound and retired sound in
+  such a record needs `for`. A v0.66 record without `standard` can still omit `for`.
+- Optional `usage.text` describes the whole score. Say how many sounds to use, when to stay
+  silent, what can play together and how to vary repeated cues. It needs an approver's
+  `decided` with `by`, a real date `on` (YYYY-MM-DD) and their words `verbatim`.
+  `abu sound-usage <universe> --text T --by B --verbatim V [--on DATE] [--record PATH]`
+  records that decision. Each change saves the previous text in `usage.history` as `was`,
+  with `replacedOn` and `replacedBy`. Validation checks the text, approval and history.
+- A refusal for the whole brand, such as "no metal sounds", belongs only in the kit's
+  `noGos` (§13.1). Read it with `abu kit <universe> --json` before making a missing sound.
 
-**What `validate` refuses**, beside what §13.2 refuses of approvers, ids, statuses, yeses and
-`instead`:
+#### Find the saved file first
 
-- a `file` that is not an audio file (`.mp3`, `.wav`, `.m4a`, `.aac`, `.ogg`, `.flac`), is outside
-  the universe, is not on disk, or whose bytes do not match `sha256`, for retired sounds too;
-- a `made` with neither a `source` nor a `prompt` with at least one setting;
-- a `role` or `tone` that is not kebab-case; a `volume` that is not a number above 0 and up to 1;
-- an `id` that is also a role, since a lookup could not tell which was meant;
-- two sounds that are not retired with the same file contents;
-- a `usedIn` entry that is not `<repo>:<path>`; a malformed `history`;
-- a Style Pack whose `sounds` (§4.7) names an id the palette does not hold.
+`abu sounds <universe> [--status S] [--json]` prints usage first, then each sound with its
+`for`, `notFor` and works. With `--json` it prints only the list of sounds.
+`abu sound-find <universe> <role|id|name> [--tone T] [--pack P] [--json]` tries the pack's
+choice for the role, then searches by id, role or name. It prefers golden sounds to candidates.
 
-**What `lint-universe` says about works.** `SOUND-NOT-IN-PALETTE` (error): a work's `sounds` names
-something the palette does not hold, a file path included. `SOUNDS-MALFORMED` (error): the field is
-not a list. `SOUND-RETIRED` and `SOUND-NOT-APPROVED` (warnings): a work or a pack names a retired
-sound, or a candidate. Lint reads the field and nothing else: a work that plays a sound it does not
-declare is not seen.
+| Exit | What the result means |
+|---|---|
+| 0 | The file exists. Check `usage`, `for`, `notFor` and approval before playing it. Do this even for a Style Pack choice or the replacement for a retired sound. A candidate still needs approval. |
+| 1 | No usable file was found. Read the usage text and the kit's no-gos. Restore a missing file from version control. A prompt cannot recover it. |
+| 2 | Several match. Read each sound's guidance. Select by id, `--tone` or `--pack`. |
 
-**Reuse first.** `abu sound-find <universe> <role | id | name> [--tone T] [--pack P] [--json]` is
-the one lookup. It returns the saved file's path and exits 0; prints `nothing saved for ...` and
-exits 1; or, when several sounds fit equally, lists them and exits 2, because picking one silently
-is how two videos end up different. An id is tried first, then a role, then a name. Golden sounds
-come before candidates; a candidate is still returned, with a note that nobody has approved it. A
-retired sound leads to the one that replaced it. `--pack` uses the sound that pack names for the
-role. `--json` prints `{query, found, matches, note}`.
+JSON returns `query`, `found`, `matches`, `note` and `usage`. The sound objects carry `for` and
+`notFor` when present. `usage` holds the matching record's approved guidance or `null`.
+A miss includes guidance from all records. If several apply, `usage` is a list in record id order.
 
-**The verbs.** `abu sounds [--status S] [--json]` lists. `abu sound-add` copies a file into
-`reference/sounds/<id>.<ext>`, byte for byte, and records it: a candidate, or golden with `--by` and
-`--verbatim`; it never overwrites a file, and removes its copy when the record is refused. `abu
-sound-bless` makes a candidate golden. `abu sound-adjust` changes the default volume, the tone or
-the role: a golden sound keeps what it was in `history` and takes a new yes. `abu sound-retire`
-takes `--instead <id>` or `--note`. There is no `sound-reword`: a sound's content is its file, and a
-new file is a new sound. ABU generates no sound; whatever made it, `sound-add` saves it. The skill is
-`add-or-update-sound`.
+#### Save the sound and its origin
 
-Earned by issue #67: a second narrated video asked for the first one's intro sound, and there was
-no place in the universe to find it.
+`abu sound-add <universe> --id warm-sting --name "Warm sting" --role intro --tone warm --volume 0.25 --file edit.mp3 --for "Play once as the opening title appears." --not-for "Stay silent if the speaker has started." --recipe edit.mp3.recipe.json --approver "Ada Reyes"`
+
+Give `--approver` once per approver on the first add only. Every add requires `--for`.
+`--not-for` is optional. ABU saves audio made elsewhere. Use exactly one form of `made`.
+
+| Origin | Flags | Stored value |
+|---|---|---|
+| Generated take | `--prompt` and one or more `--setting key=value` | `{"prompt":"A warm brass sting","settings":{"seconds":2}}` |
+| Recording or licensed file | `--source` | `{"source":"Ada Reyes recorded the warm sting in the studio."}` |
+| Edited sound | `--recipe <file>` alone for the origin | `{"recipe":"reference/sounds/warm-sting.mp3.recipe.json"}` |
+
+Keep the raw take in `reference/sounds/takes/` first. A take can feed several edits. It never
+appears in `sounds[]`. Write a recipe for the edit. Its `sha256` must match the bytes passed
+to `--file`. The engine copies the sound to `reference/sounds/<id>.<ext>`. It saves the recipe
+beside it as `<sound file name>.recipe.json` and sets `asset` to the new file name.
+
+The following file references are relative to the recipe's folder. The copy rewrites each path so
+it still reaches the same file. It keeps everything else. `validate` refuses an absolute path in
+`file`, `made.recipe` or a reference, because it works on one computer only.
+
+- `inputs` entries can be strings or objects with `path` and `recipe`. A null recipe means
+  someone checked and found none.
+- `derivedFrom` can be a string or an object with `path` or `asset`. With both, `path` is the file.
+- `sourceRecipe` points to the source's recipe when one exists.
+
+Each referenced file must exist inside the universe. A missing file or a link outside it
+stops the add. If the sound and its recipe already sit together in `reference/sounds/`,
+the engine uses both in place. It never overwrites either file. If the record fails, the
+engine removes only the files it created.
+
+`validate` checks the recipe's location and name, reads a JSON object and accepts only
+[recipe v1](https://hypercontext.wiki/standards/recipe/v1) or
+[recipe v2](https://hypercontext.wiki/standards/recipe/v2) as its `standard`. It checks the
+digest against the sound, the base name of `asset` against the sound's file name and the
+references above. The recipe checker owns the rest.
+
+#### Approve, adjust, retire and record use
+
+- A new sound starts as a candidate unless an approver has said yes. Give `--by` and
+  `--verbatim` with the add or use `abu sound-bless <universe> <id> --by B --verbatim V`.
+  Supply `--on DATE` if the decision was earlier. A candidate has no `decided`. A golden or
+  retired sound needs it. A candidate without `for` needs `sound-adjust --for` before approval.
+- `abu sound-adjust <universe> <id>` takes `--for`, `--not-for`, `--volume`, `--tone` or
+  `--role`. Change a candidate freely. A golden sound needs a new `--by` and `--verbatim`.
+  Its `history` keeps only the changed fields in `was`, with `null` for an absent old value.
+  Each entry names the date and approver in `replacedOn` and `replacedBy`.
+  `--not-for ""` removes a `notFor`. Its old words stay in `history`.
+- New bytes mean a new sound. Use `abu sound-retire <universe> <id> --by B --verbatim V`
+  with `--instead <id>` or `--note "why nothing replaces it"`. The latter stores
+  `instead: null` and `insteadNote`. Keep the old file for finished works. A retired sound
+  cannot be adjusted. Replacement chains must end and cannot point to candidates.
+- `abu sound-use <universe> <id> --work <work>` records each use once. Local works list ids
+  in `work.json` under `sounds`. Outside works appear in the sound's `usedIn` as `<repo>:<path>`.
+
+`validate` also refuses duplicate ids, ids that double as roles, and ids, roles or tones
+outside kebab-case. Volume must be above 0 and at most 1, the file's own level. Every file,
+including retired audio, must exist inside the universe, match its digest and end in `.mp3`,
+`.wav`, `.m4a`, `.aac`, `.ogg` or `.flac`. Two active sounds cannot share identical bytes.
+Invalid `made`, `history`, `usedIn` and unknown Style Pack sound ids (§4.7) fail validation.
+
+`lint-universe` reads declarations. A work with a missing id gets `SOUND-NOT-IN-PALETTE`.
+A non-list gets `SOUNDS-MALFORMED`. A retired sound or candidate in a work or pack raises
+`SOUND-RETIRED` or `SOUND-NOT-APPROVED`. Lint cannot hear an undeclared sound.
 
 ## 12. Reference-matrix standard (v0.4)
 

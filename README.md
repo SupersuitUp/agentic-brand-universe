@@ -62,14 +62,14 @@ retired and why, and [ARCHITECTURE.md](./docs/ARCHITECTURE.md) for how the layer
 <!-- BEGIN GENERATED: status -->
 |  | Value | Source |
 |---|---|---|
-| Spec | v0.66 | `SPEC.md`, dated 2026-12-24 |
-| Engine conforms to | v0.66 | `engine/agenticstory/__init__.py` |
+| Spec | v0.67 | `SPEC.md`, dated 2026-12-29 |
+| Engine conforms to | v0.67 | `engine/agenticstory/__init__.py` |
 | Engine version | v0.0.1 | `engine/agenticstory/__init__.py` |
 | Skills | 43 | `skills/*/SKILL.md` |
-| CLI verbs | 43 | `abu --help` |
+| CLI verbs | 44 | `abu --help` |
 | Agents | 1 | `agents/*.md` |
 | Commands | 1 | `commands/*.md` |
-| Tests | 2293 | across 138 files; `./run-tests.sh` |
+| Tests | 2316 | across 138 files; `./run-tests.sh` |
 <!-- END GENERATED: status -->
 
 The engine is a typed canon store + model validation + the load-bearing reference gate. Stdlib only,

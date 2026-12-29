@@ -1,7 +1,7 @@
 ---
 title: "Find or save one brand sound, so every video uses the same file"
 id: HDSOP-ABU-041
-version: 0.1
+version: 0.2
 skill: add-or-update-sound
 doc_status: drafting
 tags: [authoring, canon, craft, brand, sound]
@@ -15,39 +15,53 @@ concepts: [canon, craft-canon, sounds, sound-palette, approver]
 
 # Purpose
 
-The brand's sounds live as files in one typed record, each with how it was made, its role, its
-volume under narration and who approved it, so a second video reuses the first one's sound.
+Use the same saved file when the same moment comes back. Keep the origin of each edit
+and the decision about when to play it.
 
 # When to use (Trigger)
 
-A video, app or page needs a sound effect; a sound was just generated and should be kept; a person
-rules on a sound ("that's our intro", "we don't use that one anymore").
+A work needs a sound, a take is worth saving, or an approver changes the sound or the score.
 
 # Inputs / Prerequisites
 
-- The target universe, and the role or name of the sound.
-- To save one: the audio file, the exact prompt, the settings, a tone and a default volume.
-- For anything golden, the person's yes verbatim with its date; for the universe's first sound,
-  the people whose yes counts.
+- The target universe, the role or name, and the moment in the work.
+- For a new sound, the file, tone, volume, origin and any exceptions.
+- For approval, the person's name, date and exact words. For a first add, the approver list.
 
 # Steps
 
-1. `abu sound-find <universe> <role or name>`: use what it returns.
-2. Nothing saved: make the sound with any tool, then `abu sound-add` it at once.
-3. A candidate a person approved: `abu sound-bless`.
-4. `abu sound-use <universe> <id> --work <work>` for every work that plays it.
-5. A different volume, tone or role: `abu sound-adjust`.
-6. A better take: save it as its own sound, then `abu sound-retire <old> --instead <new>`.
-7. `abu sounds <universe>` to read it back; commit the record and the audio file by name.
+1. Run `abu sound-find <universe> <role or name> --json`. Pass `--pack` for a Style Pack.
+   If several match, narrow by id, pack or tone.
+2. Found means the file exists. Before playing anything, read `usage`, `for`, `notFor`,
+   `status` and the approval in `decided`. Check even a sound the Style Pack names and
+   the replacement for a retired sound. Leave the warm sting out if speech has started
+   and its guidance calls for silence.
+3. On a miss, read the palette's usage and the kit's `noGos` with `abu kit <universe> --json`
+   before making a sound. Keep brand refusals in the kit alone. Restore lost files from
+   version control. Repeating a prompt makes a different sound.
+4. For an edit, keep the raw take in `reference/sounds/takes/` and write a recipe for the
+   final file. Record its digest and the paths to the take and its recipe, if any. Keep
+   the inputs inside the universe. One take can feed several edits. Never list it in `sounds[]`.
+5. Save the file with `abu sound-add`. Give `--for` and optionally `--not-for`. Choose
+   `--recipe` for an edit, `--prompt` with each `--setting` for a generation, or `--source`
+   for a recording. Give `--approver` on the first add only.
+6. Record an approver's yes with `--by` and `--verbatim` on add or `abu sound-bless`.
+   Use `abu sound-adjust` to supply a missing `--for` before approval. Recheck step 2.
+7. Record the file that played with `abu sound-use <universe> <id> --work <work>`.
+8. Change `--for`, `--not-for`, volume, tone or role with `abu sound-adjust`. A golden
+   sound needs a new yes. Its history uses `null` for an absent old value. Use
+   `abu sound-usage` with approved text for cue count, silence, layering and variation.
+9. Save new bytes under a new id. Retire the old sound with `abu sound-retire` and
+   `--instead` or `--note`. Keep its file.
 
 # Outputs
 
-One audio file under `reference/sounds/` and its entry in `canon/craft/brand-sounds.json`. Done
-means `abu validate <universe>` prints no line starting `sounds ` and `abu sound-find` returns it.
+Read back `abu sounds <universe>` and run `abu validate <universe>`. Keep the record, the
+saved sound, its recipe and all source files together in version control.
 
 # Failure modes
 
-- Generating before asking the palette (the brand gets a second intro sound).
-- Trying to recover a lost sound from its prompt (it comes back different).
-- A made-up prompt or a composed verbatim. No code can tell; both are the record's whole value.
-- A work that plays a sound and does not record it: lint reads `work.json`, never the video.
+- The right role at the wrong moment, or a candidate used without approval.
+- A made-up prompt or approval. Record only the words that were given.
+- An edit with a missing take, a stale digest or a path outside the universe.
+- A work that plays a sound without listing it. Lint reads `work.json` and cannot hear the work.

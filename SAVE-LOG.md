@@ -1,3 +1,7 @@
+## 2026-12-29: sounds say when to use them and where they came from (v1.53.0, spec v0.67)
+
+- 2026-12-29 v1.53.0: each sound gains `for` and `notFor`, the palette gains approved `usage`, and an edited sound names a recipe beside it that chains to its raw take. Earned by 17 real sounds whose edits sat squeezed in a settings field. Also: the suite checks the npm version, stuck at 1.48.0 for three releases. Releases the 2026-11-30 to 2026-12-24 entries below.
+
 ## 2026-12-24: the sound palette (issue 67, unreleased, spec v0.66)
 
 - 2026-12-24 — craft-canon kind `sounds` (§13.3): each brand sound is a saved file bound by digest, with its prompt and settings, role, tone, volume and approval. `sound-find` looks before anything is generated; five writer verbs; packs name sounds by role; lint refuses a work's sound outside the palette. Earned by two videos for one brand that could not share an intro sound. Tests: engine/tests/test_sounds.py, skills/lint-universe/tests/test_sounds.py.

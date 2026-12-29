@@ -1243,6 +1243,8 @@ class CanonDeliveredSelfCheck(unittest.TestCase):
         self.assertNotEqual(stale, src, "patch point moved; update this test")
         stale_path = self.root / "stale_assemble.py"
         stale_path.write_text(stale)
+        # The assembler finds the engine by walking up from its own file, so the copy needs one too.
+        (self.root / "engine").symlink_to(SCRIPTS.parents[2] / "engine")
         d = json.loads(self.ent.read_text())
         d["contract"] = {"dressing": "warm kitchen", "blocking": "host camera-left"}
         self.ent.write_text(json.dumps(d))

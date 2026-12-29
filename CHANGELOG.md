@@ -3,6 +3,16 @@
 The npm package `@supersuit/abu` is the ABU engine at the same version as the `abu` Claude plugin;
 both are released by one `vX.Y.Z` tag. The full record of every version is [SAVE-LOG.md](./SAVE-LOG.md).
 
+## 1.53.0 (2026-12-29)
+
+- Sounds (spec v0.66 and v0.67): a universe keeps each brand sound as a saved file, with when to use it, when not to,
+  who approved it and the recipe that made it. `abu sound-find` looks before anything is generated, and
+  `abu sound-usage` records how to score with the whole palette. The public page is
+  [the sounds standard](https://standards.supersuit.co/sounds).
+- `abu check-kit --surface <name>` adds a product surface's own palette for that run.
+- Versions 1.50.0 to 1.52.0 never reached npm, because this file's version number was not raised with the plugin's.
+  This version carries everything in them, and the release suite now checks that the two numbers match.
+
 ## 1.49.1 (2026-10-20)
 
 - `explore-a-personal-brand`: when a site has its own vector logo, the "site is the brand" direction

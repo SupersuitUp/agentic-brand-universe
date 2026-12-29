@@ -120,6 +120,16 @@ else
   fail=1
 fi
 
+# --- THE NPM PACKAGE. The tag's own publish job runs this too, but only after the release is out: package.json
+# stayed at 1.48.0 while the plugin went to 1.51.0, so npm was refused on every tag and the suite said nothing.
+if npm_out=$( node --test npm/smoke.test.mjs 2>&1 ); then
+  echo "=== npm package === installs, and its version is the plugin's"
+else
+  echo "=== npm package === FAILED"
+  printf '%s\n' "$npm_out" | tail -30
+  fail=1
+fi
+
 echo
 echo "$files skill test file(s) discovered, $total tests total"
 if [ $fail -eq 0 ]; then echo "ALL GREEN"; else echo "FAILURES ABOVE"; fi

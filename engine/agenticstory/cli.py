@@ -14,9 +14,10 @@ Agentic Brand Universe CLI.
   abu line-retire <universe> <id> --by B --verbatim V --instead ID          # or --note "why nothing replaces it"
   abu sounds <universe> [--json]     # the brand's saved sounds and the works that used them (SPEC §13.3)
   abu sound-find <universe> <role|id|name> [--tone T] [--pack P]            # reuse first: the saved file, or "nothing saved"
-  abu sound-add <universe> --id I --name N --role R --tone T --volume V --file F --prompt P --setting k=v
+  abu sound-add <universe> --id I --name N --role R --for F --tone T --volume V --file F --recipe R
+  abu sound-usage <universe> --text T --by B --verbatim V                   # approve guidance for the whole palette
   abu sound-bless <universe> <id> --by B --verbatim V                       # a person's yes makes a candidate golden
-  abu sound-adjust <universe> <id> --volume V --by B --verbatim V           # or --tone, --role; what it was is kept
+  abu sound-adjust <universe> <id> --volume V --by B --verbatim V           # or --tone, --role, --for, --not-for
   abu sound-retire <universe> <id> --by B --verbatim V --instead ID         # or --note; the file stays
   abu sound-use <universe> <id> --work W                                    # record that a work used it
   abu crossovers <universe> <entity> # crossover relations for an entity
@@ -77,12 +78,12 @@ def _write_record(root: Path, path: Path, rec: dict, kept) -> bool:
 
 
 def _sound_writer(args) -> int:
-    """sound-add / sound-bless / sound-adjust / sound-retire / sound-use (SPEC §13.3)."""
+    """sound-add / sound-bless / sound-adjust / sound-retire / sound-use / sound-usage (SPEC §13.3)."""
     from . import lines as _lines, sounds as _sounds
     root = Path(args.universe).resolve()
     if not (root / "universe.json").is_file():
         print(f"REFUSED: no universe.json in {root}"); return 1
-    created = None  # the audio file this call copied in; removed again if the record is refused
+    created: list[Path] = []
     landed = False
     try:
         path, rec = _lines.select(root, args.record, getattr(args, "approver", None), _sounds.SOUNDS)
@@ -96,20 +97,26 @@ def _sound_writer(args) -> int:
             return 0
         decided = _lines.yes(args.by, args.verbatim, args.on)
         if args.cmd == "sound-add":
-            made = _sounds.made(args.prompt, args.setting, args.source)
+            made = _sounds.made(args.prompt, args.setting, args.source, args.recipe)
             if rec is None:
                 rec = _sounds.new_record(args.approver, id=path.stem)
-            sound, created = _sounds.add(root, rec, id=args.id, name=args.name, role=args.role, tone=args.tone,
-                                         volume=args.volume, src=Path(args.file), made=made, decided=decided)
+            sound = _sounds.add(root, rec, id=args.id, name=args.name, role=args.role, tone=args.tone,
+                                volume=args.volume, src=Path(args.file), made=made, decided=decided,
+                                purpose=getattr(args, "for"), not_for=args.notFor, created=created)
             said = f"saved {sound['status']} sound '{sound['id']}' as {sound['file']}"
         elif rec is None:
             raise _lines.LineError("this universe has no sounds record; save the first sound with `abu sound-add`")
+        elif args.cmd == "sound-usage":
+            _sounds.set_usage(rec, args.text, decided)
+            said = f"saved palette usage approved by {decided['by']}"
         elif args.cmd == "sound-bless":
+            if not _lines._str(_lines.find(rec, args.sound_id, _sounds.SOUNDS).get("for")):
+                raise _lines.LineError("say when to play this sound first with sound-adjust --for")
             sound = _lines.bless(rec, args.sound_id, decided, _sounds.SOUNDS)
             said = f"sound '{sound['id']}' is golden, by {decided['by']}"
         elif args.cmd == "sound-adjust":
             sound = _sounds.adjust(rec, args.sound_id, {k: getattr(args, k) for k in _sounds.ADJUSTABLE}, decided)
-            said = f"sound '{sound['id']}' is now role {sound.get('role')}, tone {sound.get('tone')}, volume {sound.get('volume')}"
+            said = f"adjusted sound {sound['id']!r}\n{_sound_row(sound)}"
         else:
             sound = _lines.retire(rec, args.sound_id, decided, instead=args.instead, note=args.note, k=_sounds.SOUNDS)
             said = f"sound '{sound['id']}' retired; instead: {sound.get('instead') or sound.get('insteadNote')}"
@@ -121,14 +128,15 @@ def _sound_writer(args) -> int:
     except (_lines.LineError, OSError) as e:
         print(f"REFUSED: {e}"); return 1
     finally:
-        if created is not None and not landed:
-            created.unlink(missing_ok=True)
+        if not landed:
+            for path in reversed(created):
+                path.unlink(missing_ok=True)
 
 
 def _sound_reader(args, store: CanonStore) -> int:
     """sounds / sound-find (SPEC §13.3)."""
     from .lines import LineError
-    from .sounds import listing, lookup
+    from .sounds import listing, lookup, usages
     root = store.dir
     if args.cmd == "sounds":
         got = [s for s in listing(root, store.craft) if not args.status or s.get("status") == args.status]
@@ -137,6 +145,8 @@ def _sound_reader(args, store: CanonStore) -> int:
         elif not any(c.kind == "sounds" for c in store.craft.values()):
             print("no sounds: this universe records no sounds (SPEC §13.3)")
         else:
+            for rule in usages(store.craft):
+                print(f"usage: {rule.get('text')}")
             for s in got:
                 print(_sound_row(s))
                 if s["usedIn"]:
@@ -150,21 +160,31 @@ def _sound_reader(args, store: CanonStore) -> int:
     if args.json:
         print(json.dumps(got, indent=2)); return code
     if got["found"]:
-        print(got["found"]["path"]); print(_sound_row(got["found"]))
+        print(got["found"]["path"])
+    usage = got["usage"]
+    if usage:
+        for rule in usage if isinstance(usage, list) else [usage]:
+            print(f"usage: {rule.get('text')}")
+    if got["found"]:
+        print(_sound_row(got["found"]))
     elif code == 2:
         print(f"{len(got['matches'])} sounds fit '{args.query}'; say which by id, --tone or --pack:")
         for s in got["matches"]:
             print(_sound_row(s))
     else:
-        print(f"nothing saved for '{args.query}'; save one with `abu sound-add`")
+        print(f"nothing saved for '{args.query}'. Check `abu kit <universe> --json` before making a sound.")
     if got["note"]:
         print(f"note: {got['note']}")
     return code
 
 
 def _sound_row(s: dict) -> str:
-    return (f"  {str(s.get('status')):10} {str(s.get('id')):30} {str(s.get('role')):12} {str(s.get('tone')):14} "
-            f"volume {s.get('volume')}  {s.get('file')}")
+    row = (f"  {str(s.get('status')):10} {str(s.get('id')):30} {str(s.get('role')):12} {str(s.get('tone')):14} "
+           f"volume {s.get('volume')}  {s.get('file')}")
+    for field in ("for", "notFor"):
+        if field in s:
+            row += f"\n             {field}: {s[field]}"
+    return row
 
 
 def build_parser() -> argparse.ArgumentParser:
@@ -242,21 +262,22 @@ def build_parser() -> argparse.ArgumentParser:
     lr.add_argument("--note", help="why nothing replaces it, when there is no --instead")
     lr.add_argument("--search-root", action="append", metavar="DIR",
                     help="where to look for an earlier wording (repeatable; default: the universe's parent folder)")
-    sn = sub.add_parser("sounds", help="list the brand's saved sounds and the works that used them (SPEC §13.3 sounds records)")
+    sn = sub.add_parser("sounds", help="list palette guidance, saved sounds and the works that used them (SPEC §13.3)")
     sn.add_argument("universe"); sn.add_argument("--json", action="store_true")
     sn.add_argument("--status", choices=["candidate", "golden", "retired"])
-    sf = sub.add_parser("sound-find", help="reuse first: the saved file for a role, id or name (exit 1: nothing saved, 2: several, say which)")
+    sf = sub.add_parser("sound-find", help="find a file and when to play it by role, id or name (exit 1 for none, 2 for several)")
     sf.add_argument("universe"); sf.add_argument("query", help="a role (intro, outro, transition, check, error, celebration, or the brand's own), a sound's id, or its name")
     sf.add_argument("--tone", help="only sounds with this tone tag")
     sf.add_argument("--pack", help="ask this Style Pack (id or universe-relative path) which sound it names for the role first")
     sf.add_argument("--json", action="store_true")
-    sa = _line_parser("sound-add", "save a sound into the palette: a candidate, or golden when it arrives with --by and --verbatim",
+    sa = _line_parser("sound-add", "save a sound, when to play it and its recipe, prompt with settings or source",
                       with_id=False, yes_required=False, kind="sounds")
     sa.add_argument("--id", required=True); sa.add_argument("--name", required=True)
     sa.add_argument("--role", required=True, help="intro, outro, transition, check, error, celebration, or the brand's own")
     sa.add_argument("--tone", required=True, help="one tag: warm, professional, comedic, ...")
     sa.add_argument("--volume", required=True, type=float, help="default volume under narration, above 0 and up to 1 (1 is the file's own level)")
     sa.add_argument("--file", required=True, help="the audio file; its bytes are copied into reference/sounds/")
+    sa.add_argument("--recipe", help="the recipe for these exact bytes, with inputs inside the universe")
     sa.add_argument("--prompt", help="the prompt that made it")
     sa.add_argument("--setting", action="append", default=[], metavar="KEY=VALUE", help="a setting that made it: model, seconds, ... (repeatable)")
     sa.add_argument("--source", help="where it came from, for a sound that was not generated")
@@ -264,9 +285,15 @@ def build_parser() -> argparse.ArgumentParser:
                     help="only when the universe has no sounds record yet: who can make a sound golden (repeatable). "
                          "Refused once a record exists")
     _line_parser("sound-bless", "a person's yes makes a candidate sound golden", kind="sounds")
-    sj = _line_parser("sound-adjust", "change a sound's default volume, tone or role; a golden sound keeps what it was",
+    sj = _line_parser("sound-adjust", "change when to use a sound, its volume, tone or role. A golden sound keeps what it was",
                       yes_required=False, kind="sounds")
     sj.add_argument("--volume", type=float); sj.add_argument("--tone"); sj.add_argument("--role")
+    for parser in (sa, sj):
+        parser.add_argument("--for", required=parser is sa, metavar="TEXT", help="when to play this sound")
+        parser.add_argument("--not-for", dest="notFor", metavar="TEXT", help="when to leave this sound out; on sound-adjust, '' removes it")
+    usage = _line_parser("sound-usage", "approve how to use the whole palette, including when to stay silent",
+                         with_id=False, kind="sounds")
+    usage.add_argument("--text", required=True, help="how to use sounds across the work")
     sr = _line_parser("sound-retire", "retire a sound, naming the sound to use instead; its file stays", kind="sounds")
     sr.add_argument("--instead", help="the id of the sound to use instead (golden, or retired with an instead of its own)")
     sr.add_argument("--note", help="why nothing replaces it, when there is no --instead")
@@ -831,7 +858,7 @@ def main(argv: list[str] | None = None) -> int:
                 if not hits:
                     print("nothing else carries an earlier wording")
         return 0
-    if args.cmd in ("sound-add", "sound-bless", "sound-adjust", "sound-retire", "sound-use"):
+    if args.cmd in ("sound-add", "sound-bless", "sound-adjust", "sound-retire", "sound-use", "sound-usage"):
         return _sound_writer(args)
     if args.cmd == "publicize-recipes":
         from .public_paths import publicize_file
