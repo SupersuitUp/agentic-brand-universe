@@ -424,6 +424,185 @@ class KitTest(unittest.TestCase):
         finally:
             os.chdir(here)
 
+    def test_added_sees_a_line_added_inside_an_older_rule(self):
+        """A detector's match starts on the rule's old first line, so a violation added under it used to pass."""
+        k = kit(); k["noGos"][0]["detect"] = [{"pattern": r"\.chosen[^}]*border-left"}]
+        (self.dir / "canon" / "craft" / "brand-kit.json").write_text(json.dumps(k))
+        repo = self.dir / "surface"; repo.mkdir()
+        self._git(repo, "init", "-q"); self._git(repo, "config", "user.email", "t@t"); self._git(repo, "config", "user.name", "t")
+        (repo / "a.css").write_text(".chosen {\n  margin: 0;\n}\n")
+        self._git(repo, "add", "."); self._git(repo, "commit", "-qm", "old")
+        (repo / "a.css").write_text(".chosen {\n  margin: 0;\n  border-left: 2px solid;\n}\n")
+        self._git(repo, "commit", "-qam", "the push")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["check-kit", str(self.dir), str(repo), "--added", "HEAD~1..HEAD"]), 1)
+
+    # The brand-kit standard (SPEC 13.1, v0.68) and what it says about archived items.
+    URL = "https://hypercontext.wiki/standards/brand-kit/v1"
+
+    def archived(self, by="ring-two", **over):
+        """A stamped kit whose ring was replaced by ring-two."""
+        k = kit(standard=self.URL)
+        two = dict(k["pieces"][0], id="ring-two", name="Ring two")
+        k["pieces"][0].update(lifecycle="archived", archived={"on": "2026-12-28", "reason": "a new look", "supersededBy": by})
+        k["pieces"].append(two)
+        k["noGos"][0]["instead"] = "ring-two"
+        k.update(over)
+        return k
+
+    def test_a_kit_names_the_standard_or_nothing(self):
+        self.assertEqual(self.problems(kit(standard=self.URL)), [])
+        for bad in ("https://hypercontext.wiki/standards/brand-kit/v2", "", None):
+            self.assertTrue(any("standard must be" in p for p in self.problems(kit(standard=bad))), bad)
+
+    def test_an_archived_piece_names_what_replaced_it(self):
+        self.assertEqual(self.problems(self.archived()), [])
+        self.assertTrue(any("supersededBy" in p for p in self.problems(self.archived(by="the new look"))))
+        self.assertTrue(any("supersededBy" in p for p in self.problems(self.archived(by=["ring-two"]))))
+        self.assertTrue(any("supersededBy" in p for p in self.problems(self.archived(by="selection-ring"))), "itself")
+
+    def test_a_kit_with_no_standard_may_name_a_replacement_in_prose(self):
+        k = self.archived(by="the new look (canon/craft/new.json)"); del k["standard"]
+        self.assertEqual(self.problems(k), [])
+
+    def test_a_replacement_may_be_archived_later_but_never_in_a_circle(self):
+        k = self.archived()
+        k["pieces"].append(dict(k["pieces"][1], id="ring-three"))
+        k["pieces"][1].update(lifecycle="archived", archived={"on": "2026-12-29", "reason": "again", "supersededBy": "ring-three"})
+        k["noGos"][0]["instead"] = "ring-three"
+        self.assertEqual(self.problems(k), [])
+        k["pieces"][1]["archived"]["supersededBy"] = "selection-ring"
+        self.assertTrue(any("circle" in p for p in self.problems(k)))
+
+    def test_an_archived_block_is_whole(self):
+        k = self.archived(); del k["pieces"][0]["archived"]
+        self.assertTrue(any("archived" in p for p in self.problems(k)))
+        for gone in ("on", "reason"):
+            k = self.archived(); del k["pieces"][0]["archived"][gone]
+            self.assertTrue(any(f"archived.{gone}" in p for p in self.problems(k)), gone)
+        k = self.archived(); del k["pieces"][0]["lifecycle"]
+        self.assertTrue(any("lifecycle" in p for p in self.problems(k)), "a block on a live item")
+        k = self.archived(); k["pieces"][0]["lifecycle"] = "retired"
+        self.assertTrue(any("lifecycle" in p for p in self.problems(k)), "an unknown word silently reads as live")
+
+    def test_a_live_item_never_points_at_an_archived_piece(self):
+        k = self.archived(); k["noGos"][0]["instead"] = "selection-ring"
+        self.assertTrue(any("archived" in p and "ring-two" in p for p in self.problems(k)))
+        k = self.archived(); k["pieces"][1]["drawsFrom"] = ["selection-ring"]
+        self.assertTrue(any("archived" in p and "ring-two" in p for p in self.problems(k)))
+
+    def test_an_instead_that_is_not_an_id_is_refused_not_a_crash(self):
+        k = kit(); k["noGos"][0]["instead"] = ["selection-ring"]
+        self.assertTrue(any("instead" in p for p in self.problems(k)))
+
+    def test_the_list_marks_an_archived_piece_and_its_replacement(self):
+        (self.dir / "canon" / "craft" / "brand-kit.json").write_text(json.dumps(self.archived()))
+        with redirect_stdout(io.StringIO()) as out:
+            self.assertEqual(main(["kit", str(self.dir)]), 0)
+        old = next(l for l in out.getvalue().splitlines() if "selection-ring " in l and "piece" in l)
+        self.assertIn("ARCHIVED 2026-12-28, use ring-two", old)
+        self.assertNotIn("ARCHIVED", next(l for l in out.getvalue().splitlines() if " ring-two " in l and "piece" in l))
+
+    def test_a_wholly_archived_kit_lends_its_colours_to_nobody(self):
+        old = {"id": "old-look", "kind": "register-rule", "name": "O", "summary": "s", "tokens": {"plum": {"hex": "#4B1248"}}}
+        (self.dir / "canon" / "craft" / "old-look.json").write_text(json.dumps(old))
+        gone = {"id": "old-kit", "kind": "kit", "name": "Old", "summary": "s", "tokensFrom": "canon/craft/old-look.json#tokens", "noGos": [],
+                "pieces": [{"id": "old-button", "name": "b", "for": "f", "recipe": {"css": "x"}, "lifecycle": "archived",
+                            "archived": {"on": "2026-12-28", "reason": "new look"}, "decided": {"by": "A", "on": "2026-10-06", "verbatim": "ok"}}]}
+        put = lambda k: (self.dir / "canon" / "craft" / "old-kit.json").write_text(json.dumps(k))
+        (self.dir / "canon" / "craft" / "brand-kit.json").write_text(json.dumps(kit(surfacePalettes={"old-site": {"from": ["canon/craft/old-look.json"]}})))
+        site = self.dir / "s"; site.mkdir(); (site / "a.css").write_text(".x{color:#4b1248}\n")
+        run = lambda *a: main(["check-kit", str(self.dir), str(site), *a])
+        with redirect_stdout(io.StringIO()):
+            put(gone); self.assertEqual(run(), 1)
+            self.assertEqual(run("--surface", "old-site"), 0, "a site still on the old look says so")
+            gone["pieces"].append(dict(gone["pieces"][0], id="kept")); del gone["pieces"][1]["lifecycle"], gone["pieces"][1]["archived"]
+            put(gone); self.assertEqual(run(), 0, "one live piece keeps the kit's colours")
+            gone["pieces"] = []; put(gone); self.assertEqual(run(), 0, "a kit that only holds a palette is not archived")
+
+    def test_a_colour_inside_a_css_shorthand_is_a_colour(self):
+        (self.dir / "canon" / "craft" / "brand-kit.json").write_text(json.dumps(kit()))
+        f = self.dir / "s.css"
+        def run(css):
+            f.write_text(css)
+            with redirect_stdout(io.StringIO()): return main(["check-kit", str(self.dir), str(f)])
+        self.assertEqual(run(".a{border:1px solid #f00}\n"), 1)
+        self.assertEqual(run(".a{\n  box-shadow: 0 2px 4px #ff0000;\n}\n"), 1)
+        self.assertEqual(run(".a{border:1px solid #105971}\n"), 0)
+        self.assertEqual(run("a:hover #fade{margin:0}\n"), 0, "an id in a selector is not a colour")
+
+    def _added(self, before, after, pattern=r"\.chosen[^}]*border-left"):
+        k = kit(); k["noGos"][0]["detect"] = [{"pattern": pattern}]
+        (self.dir / "canon" / "craft" / "brand-kit.json").write_text(json.dumps(k))
+        repo = Path(tempfile.mkdtemp(dir=self.dir))
+        self._git(repo, "init", "-q"); self._git(repo, "config", "user.email", "t@t"); self._git(repo, "config", "user.name", "t")
+        for text in (before, after):
+            (repo / "a.css").write_text(text)
+            self._git(repo, "add", "."); self._git(repo, "commit", "-qm", "x")
+        with redirect_stdout(io.StringIO()):
+            return main(["check-kit", str(self.dir), str(repo), "--added", "HEAD~1..HEAD"])
+
+    def test_added_ignores_a_harmless_line_inside_an_old_violation(self):
+        old = ".chosen {\n  border-left: 2px solid;\n}\n"
+        self.assertEqual(self._added(old, old.replace("{\n", "{\n  margin: 0;\n")), 0)
+
+    def test_added_sees_a_violation_a_lookahead_finds_past_the_match(self):
+        self.assertEqual(self._added(".chosen {\n  margin: 0;\n}\n", ".chosen {\n  margin: 0;\n  border-left: 2px;\n}\n",
+                                     r"\.chosen\s*\{(?=[^}]*border-left)"), 1)
+
+    def test_a_waiver_on_the_offending_line_of_a_longer_match_counts(self):
+        k = kit(); k["noGos"][0]["detect"] = [{"pattern": r"\.chosen[^}]*border-left"}]
+        (self.dir / "canon" / "craft" / "brand-kit.json").write_text(json.dumps(k))
+        f = self.dir / "a.css"
+        f.write_text(".chosen {\n  margin: 0;\n  border-left: 2px solid; /* abu-allow: a table from 2019 */\n}\n")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["check-kit", str(self.dir), str(f)]), 0)
+
+    def test_archiving_the_only_palette_does_not_switch_the_colour_check_off(self):
+        k = kit(standard=self.URL)
+        for it in k["pieces"] + k["noGos"]:
+            it.update(lifecycle="archived", archived={"on": "2026-12-28", "reason": "gone"})
+        self.assertEqual(self.problems(k), [])
+        f = self.dir / "a.css"; f.write_text(".x{color:#105971}\n")
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["check-kit", str(self.dir), str(f)]), 1)
+
+    def test_a_reversed_refusal_of_a_file_may_drop_its_detector(self):
+        k = kit(standard=self.URL)
+        n = k["noGos"][0]; n["refuses"] = "the old mark.svg"; del n["detect"]
+        self.assertTrue(any("detect" in p for p in self.problems(k)))
+        n.update(lifecycle="archived", archived={"on": "2026-12-28", "reason": "allowed again"})
+        self.assertEqual(self.problems(k), [])
+
+    def test_a_chain_that_ends_archived_recommends_nothing(self):
+        k = self.archived()
+        k["pieces"][1].update(lifecycle="archived", archived={"on": "2026-12-29", "reason": "again"})
+        k["noGos"][0].update(lifecycle="archived", archived={"on": "2026-12-29", "reason": "again"})
+        self.assertEqual(self.problems(k), [])
+        f = self.dir / "a.css"; f.write_text(READER_CSS)
+        with redirect_stdout(io.StringIO()) as out:
+            main(["kit", str(self.dir)]); main(["check-kit", str(self.dir), str(f)])
+        self.assertNotIn("use ring-two", out.getvalue())
+        self.assertNotIn("use Ring two", out.getvalue())
+        self.assertIn("nothing replaces it", out.getvalue())
+
+    def test_a_malformed_kit_is_reported_not_a_crash(self):
+        self.assertTrue(any("noGos" in p for p in self.problems(kit(noGos=1))))
+        k = kit(); k["pieces"][0].update(lifecycle="archived", archived="2026-12-28")
+        self.assertTrue(any("archived" in p for p in self.problems(k)))
+        with redirect_stdout(io.StringIO()):
+            self.assertEqual(main(["kit", str(self.dir)]), 0)
+
+    def test_a_selector_or_a_string_is_not_a_colour(self):
+        (self.dir / "canon" / "craft" / "brand-kit.json").write_text(json.dumps(kit()))
+        for name, css, want in (("a.css", "a:hover #fade,\n.b { margin: 0; }\n", 0),
+                                ("b.css", '.a { content: "Order #1234"; }\n', 0),
+                                ("c.sass", "a:hover #fade\n  margin: 0\n", 0),
+                                ("d.css", ".a {\n  box-shadow:\n    0 0 1px #ff0000,\n    0 0 2px #105971;\n}\n", 1)):
+            f = self.dir / name; f.write_text(css)
+            with redirect_stdout(io.StringIO()):
+                self.assertEqual(main(["check-kit", str(self.dir), str(f)]), want, name)
+
     def test_added_outside_git_cannot_judge(self):
         (self.dir / "canon" / "craft" / "brand-kit.json").write_text(json.dumps(kit()))
         loose = Path(tempfile.mkdtemp(prefix="abu-loose-"))

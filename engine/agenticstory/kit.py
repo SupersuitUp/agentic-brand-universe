@@ -49,10 +49,12 @@ import fnmatch
 import json
 import os
 import re
+from .lifecycle import is_archived
 from pathlib import Path
 from typing import Any, Iterable
 
 KIND = "kit"
+STANDARD = "https://hypercontext.wiki/standards/brand-kit/v1"
 DATE = re.compile(r"^\d{4}-\d{2}-\d{2}$")
 # A source in a SIBLING repo is written "<repo>:<path>" (optionally "@<commit>"). It is recorded,
 # not checked: the sibling may be on any branch, and a gate that fails on someone else's checkout
@@ -191,6 +193,80 @@ def kits(craft: dict) -> list[dict]:
     return [c.raw for c in sorted(craft.values(), key=lambda c: c.id) if c.kind == KIND]
 
 
+def _items(k: dict, *keys: str) -> list[dict]:
+    """The well-formed items of a kit's lists. A list that is not one is `validate`'s to report, never a crash here."""
+    return [x for key in keys or ("pieces", "noGos") if isinstance(k.get(key), list) for x in k[key] if isinstance(x, dict)]
+
+
+def _superseded_by(it: dict):
+    a = it.get("archived")
+    return a.get("supersededBy") if isinstance(a, dict) else None
+
+
+def _wholly_archived(k: dict) -> bool:
+    """A kit whose every piece and no-go is archived. An empty kit that only holds a palette is not one."""
+    items = _items(k)
+    return bool(items) and all(is_archived(x) for x in items)
+
+
+def replacement(items: dict[str, dict], iid: str) -> str | None:
+    """The live item that stands in for `iid`, following each `supersededBy`. None when there is none, when the chain
+    leaves the kits (an older record may name its replacement in prose) or when it runs in a circle."""
+    seen: set[str] = set()
+    while isinstance(iid, str) and iid in items and iid not in seen:
+        if not is_archived(items[iid]):
+            return iid
+        seen.add(iid)
+        iid = _superseded_by(items[iid])
+    return None
+
+
+def archive_tag(items: dict[str, dict], it: dict) -> str:
+    """What `abu kit` prints beside an archived item, so a list never shows it like a live one."""
+    if not is_archived(it):
+        return ""
+    a = it.get("archived") if isinstance(it.get("archived"), dict) else {}
+    by = a.get("supersededBy")
+    # Prose from before the standard is shown as it is. An id whose chain ends archived is never recommended.
+    use = replacement(items, it.get("id")) or (by if isinstance(by, str) and by not in items else None)
+    return f"  ARCHIVED {a.get('on') or ''}".rstrip() + (f", use {use}" if use else ", nothing replaces it")
+
+
+def _use(iid: str | None) -> str:
+    return f"; use '{iid}'" if iid else ", and nothing replaces it"
+
+
+def _check_archived(where: str, it: dict, stamped: bool, items: dict[str, dict], pieces: dict) -> list[str]:
+    out = []
+    life, a = it.get("lifecycle"), it.get("archived")
+    if "lifecycle" in it and life not in ("active", "archived"):
+        out.append(f"{where}: lifecycle must be 'active' or 'archived', not {life!r}")
+    if life != "archived":
+        if "archived" in it:
+            out.append(f"{where}: carries an 'archived' block, but its lifecycle is not 'archived'")
+        return out
+    if not isinstance(a, dict):
+        return out + [f"{where}: is archived but has no 'archived' block (on, reason, supersededBy)"]
+    if not isinstance(a.get("on"), str) or not DATE.match(a["on"]):
+        out.append(f"{where}: archived.on must be a YYYY-MM-DD date, got {a.get('on')!r}")
+    if not isinstance(a.get("reason"), str) or not a["reason"].strip():
+        out.append(f"{where}: archived.reason is missing")
+    if stamped and "supersededBy" in a:
+        # A record written before the standard may say it in prose ("the new look"). One that names it uses an id.
+        by = a["supersededBy"]
+        if not isinstance(by, str) or by not in items or (it.get("id") in pieces and by not in pieces):
+            out.append(f"{where}: archived.supersededBy must be the id of what replaced it, or be left out, got {by!r}")
+        else:
+            seen, at = {it.get("id")}, by
+            while isinstance(at, str) and at in items:
+                if at in seen:
+                    out.append(f"{where}: archived.supersededBy runs in a circle through '{at}'")
+                    break
+                seen.add(at)
+                at = _superseded_by(items[at]) if is_archived(items[at]) else None
+    return out
+
+
 def _points_at_generator(it: dict, gid: str) -> bool:
     prefix = f"generators/{gid}/"
     ptrs = [p for p in _as_list(it.get("definedAt")) if isinstance(p, str)]
@@ -227,14 +303,20 @@ def validate_kits(root: Path, craft: dict, generators: dict | None = None) -> li
     root = Path(root)
     records = kits(craft)
     out: list[str] = unkitted_generators(records, generators)
-    piece_ids: dict[str, str] = {}
+    piece_ids: dict[str, dict] = {}
+    all_items: dict[str, dict] = {}
     seen: dict[str, str] = {}
     for k in records:
         for p in k.get("pieces") or []:
             if isinstance(p, dict) and isinstance(p.get("id"), str):
-                piece_ids[p["id"]] = k.get("id", "?")
+                piece_ids[p["id"]] = p
+        for it in _items(k):
+            if isinstance(it.get("id"), str):
+                all_items[it["id"]] = it
     for k in records:
         kid = k.get("id", "?")
+        if "standard" in k and k["standard"] != STANDARD:
+            out.append(f"kit {kid}: standard must be {STANDARD}, not {k['standard']!r}")
         pieces, nogos = k.get("pieces"), k.get("noGos")
         if not isinstance(pieces, list) or not isinstance(nogos, list):
             out.append(f"kit {kid}: needs 'pieces' and 'noGos' lists (either may be empty)")
@@ -263,6 +345,8 @@ def validate_kits(root: Path, craft: dict, generators: dict | None = None) -> li
                 out += _check_decided(where, it)
                 out += _check_sources(root, where, it)
                 out += _check_supersedes(root, where, it)
+                out += _check_archived(where, it, "standard" in k, all_items, piece_ids)
+                live = not is_archived(it)
                 if kind == "piece":
                     for f in ("name", "for"):
                         if not isinstance(it.get(f), str) or not it[f].strip():
@@ -291,6 +375,9 @@ def validate_kits(root: Path, craft: dict, generators: dict | None = None) -> li
                                 elif x not in piece_ids:
                                     out.append(f"{where}: drawsFrom names '{x}', which is not a piece in any kit "
                                                "(renamed or retired? point at its current id)")
+                                elif live and is_archived(piece_ids[x]):
+                                    out.append(f"{where}: drawsFrom names '{x}', which is archived"
+                                               + _use(replacement(all_items, x)))
                     rec = it.get("recipe")
                     if rec is not None and not isinstance(rec, dict):
                         out.append(f"{where}: recipe must be an object")
@@ -310,12 +397,15 @@ def validate_kits(root: Path, craft: dict, generators: dict | None = None) -> li
                     elif it["instead"] is None:
                         if not isinstance(it.get("insteadNote"), str) or not it["insteadNote"].strip():
                             out.append(f"{where}: instead is null, so 'insteadNote' must say why there is no piece")
-                    elif it["instead"] not in piece_ids:
-                        out.append(f"{where}: instead names '{it['instead']}', which is not a piece in any kit")
+                    elif not isinstance(it["instead"], str) or it["instead"] not in piece_ids:
+                        out.append(f"{where}: instead names {it['instead']!r}, which is not a piece in any kit")
+                    elif live and is_archived(piece_ids[it["instead"]]):
+                        out.append(f"{where}: instead names '{it['instead']}', which is archived"
+                                   + _use(replacement(all_items, it["instead"])))
                     # A no-go that names a FILE has a mechanical shape (the file's name), so it gets a
                     # detector. The CW ribbon mark was retired with only a detectNote calling it "a file
                     # rather than a source pattern" and shipped again in a new lockup (2026-10-25).
-                    if not it.get("detect") and re.search(r"[\w./-]+\.(svg|png|jpe?g|webp|gif|ico|py|mjs|js|ts|tsx|css)\b", it.get("refuses") or ""):
+                    if live and not it.get("detect") and re.search(r"[\w./-]+\.(svg|png|jpe?g|webp|gif|ico|py|mjs|js|ts|tsx|css)\b", it.get("refuses") or ""):
                         out.append(f"{where}: refuses names a file, so it needs a 'detect' pattern on that file's name")
                     out += _check_detect(where, it)
     return out
@@ -342,43 +432,49 @@ def _files(paths: Iterable[str]) -> Iterable[Path]:
                     yield Path(dirpath) / fn
 
 
+def _detectors(craft: dict, name: str) -> list[tuple[dict, re.Pattern]]:
+    """Every (no-go, compiled pattern) that reads a file called `name`."""
+    out = []
+    for n in nogos(craft):
+        for d in _as_list(n.get("detect")):
+            if isinstance(d, dict) and isinstance(d.get("pattern"), str) \
+                    and any(fnmatch.fnmatch(name, g) for g in d.get("files") or DEFAULT_FILES):
+                try:
+                    out.append((n, re.compile(d["pattern"], re.I)))
+                except re.error:
+                    continue
+    return out
+
+
+def _scan_text(detectors: list, text: str) -> list[tuple[dict, int, int, str]]:
+    """(no-go, first line, last line, excerpt) for every match in one file's text."""
+    out = []
+    for n, rx in detectors:
+        for m in rx.finditer(text):
+            line = text.count("\n", 0, m.start()) + 1
+            start = text.rfind("\n", 0, m.start()) + 1
+            out.append((n, line, line + m.group(0).count("\n"), text[start:start + 200].split("\n")[0].strip()))
+    return out
+
+
 def scan(craft: dict, paths: Iterable[str]) -> list[dict]:
     """Every place in `paths` (files or directories) that a no-go's `detect` pattern matches.
 
     Each hit: {nogo, file, line, excerpt, instead}. Patterns run over the WHOLE file, so a rule
     spread across lines is caught; write them with [^}]* rather than .* so one match never
     spans two CSS rules."""
-    detectors = []
-    for n in nogos(craft):
-        for d in _as_list(n.get("detect")):
-            if isinstance(d, dict) and isinstance(d.get("pattern"), str):
-                try:
-                    detectors.append((n, re.compile(d["pattern"], re.I), d.get("files") or DEFAULT_FILES))
-                except re.error:
-                    continue
-    if not detectors:
-        return []
     hits = []
     for f in _files(paths):
+        mine = _detectors(craft, f.name)
         try:
-            if f.stat().st_size > MAX_BYTES:
+            if not mine or f.stat().st_size > MAX_BYTES:
                 continue
-        except OSError:
-            continue
-        mine = [(n, rx) for n, rx, globs in detectors if any(fnmatch.fnmatch(f.name, g) for g in globs)]
-        if not mine:
-            continue
-        try:
             text = f.read_text(errors="replace")
         except OSError:
             continue
-        for n, rx in mine:
-            for m in rx.finditer(text):
-                line = text.count("\n", 0, m.start()) + 1
-                start = text.rfind("\n", 0, m.start()) + 1
-                excerpt = text[start:start + 200].split("\n")[0].strip()
-                hits.append({"nogo": n.get("id"), "file": str(f), "line": line,
-                             "excerpt": excerpt, "instead": n.get("instead")})
+        for n, line, end, excerpt in _scan_text(mine, text):
+            hits.append({"nogo": n.get("id"), "file": str(f), "line": line, "endLine": end,
+                         "excerpt": excerpt, "instead": n.get("instead")})
     return hits
 
 
@@ -398,6 +494,21 @@ ALWAYS = {"#FFFFFF"}
 # are skipped. Text after a word or a `>` is prose: "Claim #164208 was approved", `<td>#123456</td>`
 # (#68, a claim number refused as an off-palette colour).
 _VALUE_LEAD = set(":=(,[{")
+
+
+_BRACED_CSS = {".css", ".scss", ".less"}
+_STRING = re.compile(r"\"[^\"\n]*\"|'[^'\n]*'")
+
+
+def _in_declaration(text: str, start: int) -> bool:
+    """In a stylesheet a colour also follows a word (`border: 1px solid #f00`). It is one after a property's colon and
+    outside a string. An id in a selector (`a:hover #fade,` then `.b {`) is not: a brace opens before the next `;` or `}`."""
+    lead_at = max(text.rfind(c, 0, start) for c in ";{}") + 1
+    lead = _STRING.sub("", text[lead_at:start])
+    if ":" not in lead or '"' in lead or "'" in lead:
+        return False
+    end = re.search(r"[;{}]", text[start:])
+    return end is None or end.group(0) != "{"
 
 
 def _in_value_place(line: str, start: int) -> bool:
@@ -546,14 +657,17 @@ def palette(root: Path, craft: dict, surface: str | None = None) -> set[str] | N
 
     None when no kit names a `tokensFrom` (and no surface was asked for), which means the universe
     has not said what its colours are and there is nothing to hold a surface to."""
-    files = {str(k["tokensFrom"]).partition("#")[0] for k in kits(craft) if isinstance(k.get("tokensFrom"), str)}
+    # A wholly archived kit lends its colours to nobody: a surface still on that look names it in `surfacePalettes`.
+    files = {str(k["tokensFrom"]).partition("#")[0] for k in kits(craft)
+             if isinstance(k.get("tokensFrom"), str) and not _wholly_archived(k)}
     if surface is not None:
         known = surfaces(craft)
         if surface not in known:
             raise UnknownSurface(surface)
         files |= {f.partition("#")[0] for f in known[surface]}
     if not files:
-        return None
+        # Every palette the universe has is archived: the check stays on and allows white alone.
+        return set(ALWAYS) if any(isinstance(k.get("tokensFrom"), str) for k in kits(craft)) else None
     out = set(ALWAYS)
     for f in files:
         try:
@@ -576,10 +690,12 @@ def off_palette(allowed: set[str], paths: Iterable[str]) -> list[dict]:
         except OSError:
             continue
         state: dict = {}
-        for i, raw in enumerate(lines, 1):
-            line = _mask_comments(raw, f.suffix.lower(), state)
-            found = [norm_hex(m.group(0)) for m in HEX.finditer(line) if _in_value_place(line, m.start())]
+        masked = [_mask_comments(raw, f.suffix.lower(), state) for raw in lines]
+        text, at, css = "\n".join(masked), 0, f.suffix.lower() in _BRACED_CSS
+        for i, (raw, line) in enumerate(zip(lines, masked), 1):
+            found = [norm_hex(m.group(0)) for m in HEX.finditer(line) if _in_value_place(line, m.start()) or (css and _in_declaration(text, at + m.start()))]
             found += ["#%02X%02X%02X" % tuple(min(255, int(x)) for x in m.groups()) for m in RGB.finditer(line)]
+            at += len(line) + 1
             for v in found:
                 if v not in allowed:
                     hits.append({"nogo": "off-palette", "file": str(f), "line": i, "value": v,
@@ -644,12 +760,14 @@ def apply_waivers(hits: list[dict]) -> tuple[list[dict], list[dict]]:
                 lines = []
             cache[h["file"]] = lines
         reason, bare = None, False
-        for n in (h["line"], h["line"] - 1):
+        # A match over several lines is waived where it starts or where it ends: the last line is the offending one.
+        ends = (h["line"], h.get("endLine", h["line"]))
+        for n in dict.fromkeys((*ends, *(e - 1 for e in ends))):
             if 1 <= n <= len(lines):
                 text = lines[n - 1]
                 # The line above counts only when it is a comment by itself: a waiver at the end of
                 # a line of code excuses that line, never the one under it.
-                if n != h["line"] and not COMMENT_ONLY.match(text):
+                if n not in ends and not COMMENT_ONLY.match(text):
                     continue
                 m = WAIVER.search(text)
                 if m:
@@ -664,8 +782,26 @@ def apply_waivers(hits: list[dict]) -> tuple[list[dict], list[dict]]:
     return refused, waived
 
 
-def only_added(hits: list[dict], added: set[tuple[str, int]]) -> list[dict]:
-    return [h for h in hits if (str(Path(h["file"]).resolve()), h["line"]) in added]
+def only_added(hits: list[dict], added: set[tuple[str, int]], craft: dict | None = None) -> list[dict]:
+    """The findings the range adds. A colour counts on its own line. A no-go's match can start on an old line, or look
+    past its own end, so its line alone said nothing: a violation added inside an older rule passed (2026-12-29).
+    It counts when its first line is new, or when the file without the added lines no longer has it there."""
+    out, before = [], {}
+    for h in hits:
+        path = str(Path(h["file"]).resolve())
+        if (path, h["line"]) in added:
+            out.append(h)
+            continue
+        if craft is None or h.get("nogo") == "off-palette":
+            continue
+        if path not in before:
+            text = Path(h["file"]).read_text(errors="replace").split("\n")
+            kept = [n for n in range(1, len(text) + 1) if (path, n) not in added]
+            old = _scan_text(_detectors(craft, Path(path).name), "\n".join(text[n - 1] for n in kept))
+            before[path] = {(n.get("id"), kept[line - 1]) for n, line, _, _ in old}
+        if (h["nogo"], h["line"]) not in before[path]:
+            out.append(h)
+    return out
 
 
 def _key(h: dict, base: Path) -> tuple:

@@ -31,7 +31,9 @@ With no `node`, the engine runs directly: `PYTHONPATH="${ABU%/}/engine" python3 
 ## Method
 
 1. **Find the kit.** `abu list-craft <universe>` shows records of kind `kit`. None yet: create
-   `canon/craft/brand-kit.json` with `id`, `kind: "kit"`, `name`, `summary`, `tokensFrom` (the
+   `canon/craft/brand-kit.json` with `id`, `kind: "kit"`, `name`, `summary`,
+   `standard: "https://hypercontext.wiki/standards/brand-kit/v1"` (the public page is
+   <https://standards.supersuit.co/brand-kit>), `tokensFrom` (the
    `<file>#<path>` of the token map recipes name), and empty `pieces` / `noGos`. Shape: SPEC 13.1.
 2. **A piece already defined in canon POINTS, never copies.** Give it `definedAt:
    "<file>#<dot.path>"` (numeric segments index lists). Only a new part gets a full `recipe`
@@ -57,13 +59,17 @@ With no `node`, the engine runs directly: `PYTHONPATH="${ABU%/}/engine" python3 
    a generator script) detects on that file's name, and `validate` refuses it without one. The CW
    ribbon mark was retired as "a file rather than a source pattern" with no detector and shipped
    again in a new lockup.
-6. **Gate.** `abu validate <universe>` (and the universe's own `assert.sh` if it has one) must be
+6. **A part the brand drops is archived, never deleted.** Set `lifecycle: "archived"` and `archived:
+   {on, reason, supersededBy}`, where `supersededBy` is the id of what replaces it, left out when
+   nothing does. Point every live `drawsFrom` and `instead` at the replacement in the same change.
+   An archived no-go still runs, so when the ruling itself was reversed, remove its `detect`.
+7. **Gate.** `abu validate <universe>` (and the universe's own `assert.sh` if it has one) must be
    green. If the universe was already red before you started, for findings unrelated to this item,
    the gate is: the exit code is unchanged and the finding set is no larger (diff it before and
    after); name the old findings in your report. Then `abu check-kit <universe> <every surface repo it governs>`: hits inside the universe
    get fixed now; hits in repos you were not asked to edit are LISTED in your report, file:line,
    for their owners. Never edit them on the strength of this skill.
-7. **Commit** the kit and any superseded canon file by explicit path.
+8. **Commit** the kit and any superseded canon file by explicit path.
 
 ## Refusals
 - No item without `decided.by`, a `YYYY-MM-DD` date and the verbatim (or a quoted `source`).

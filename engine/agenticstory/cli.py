@@ -927,8 +927,9 @@ def main(argv: list[str] | None = None) -> int:
     if args.cmd in ("sounds", "sound-find"):
         return _sound_reader(args, store)
     if args.cmd == "kit":
-        from .kit import kits
+        from .kit import _items, archive_tag, kits
         ks = kits(store.craft)
+        every = {x["id"]: x for k in ks for x in _items(k) if isinstance(x.get("id"), str)}
         if args.json:
             print(json.dumps(ks, indent=2)); return 0
         if not ks:
@@ -937,12 +938,12 @@ def main(argv: list[str] | None = None) -> int:
             print(f"kit {k.get('id')}: {k.get('name', '')}")
             for p in k.get("pieces") or []:
                 where = p.get("definedAt") or "recipe"
-                print(f"  piece  {p.get('id'):34} {p.get('name', '')}  [{where if isinstance(where, str) else ', '.join(where)}]")
+                print(f"  piece  {p.get('id'):34} {p.get('name', '')}  [{where if isinstance(where, str) else ', '.join(where)}]{archive_tag(every, p)}")
             for n in k.get("noGos") or []:
-                print(f"  no-go  {n.get('id'):34} instead: {n.get('instead') or '-'}")
+                print(f"  no-go  {n.get('id'):34} instead: {n.get('instead') or '-'}{archive_tag(every, n)}")
         return 0
     if args.cmd == "check-kit":
-        from .kit import nogos, pieces_by_id, scan, palette, off_palette, added_lines, only_added, write_baseline, beyond_baseline, apply_waivers, surfaces, UnknownSurface
+        from .kit import nogos, pieces_by_id, replacement, scan, palette, off_palette, added_lines, only_added, write_baseline, beyond_baseline, apply_waivers, surfaces, UnknownSurface
         try:
             allowed = None if args.no_palette else palette(Path(args.universe), store.craft, args.surface)
         except UnknownSurface:
@@ -959,7 +960,7 @@ def main(argv: list[str] | None = None) -> int:
         hits, waived = apply_waivers(hits)
         if args.added:
             try:
-                hits = only_added(hits, added_lines(args.paths, args.added))
+                hits = only_added(hits, added_lines(args.paths, args.added), store.craft)
             except RuntimeError as e:
                 print(f"check-kit: {e}")
                 return 2
@@ -981,7 +982,8 @@ def main(argv: list[str] | None = None) -> int:
             if h["nogo"] == "off-palette":
                 print(f"{h['file']}:{h['line']}  OFF-PALETTE {h['value']}  -> use a token from the kit's tokensFrom, or add the colour to canon first\n    {h['excerpt']}")
             else:
-                inst = pieces.get(h["instead"] or "", {}).get("name") or h["instead"] or "(see the no-go)"
+                use = replacement(pieces, h["instead"])
+                inst = pieces[use].get("name") or use if use else "(nothing current replaces it; see the no-go)"
                 print(f"{h['file']}:{h['line']}  NO-GO {h['nogo']}  -> use {inst}\n    {h['excerpt']}")
             if h.get("bareWaiver"):
                 print("    abu-allow needs a reason after the colon; a skip nobody can explain waives nothing")

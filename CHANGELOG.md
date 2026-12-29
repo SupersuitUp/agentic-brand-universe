@@ -3,6 +3,15 @@
 The npm package `@supersuit/abu` is the ABU engine at the same version as the `abu` Claude plugin;
 both are released by one `vX.Y.Z` tag. The full record of every version is [SAVE-LOG.md](./SAVE-LOG.md).
 
+## 1.54.0 (2026-12-29)
+
+- The kit (spec v0.68): a kit names [the brand kit standard](https://standards.supersuit.co/brand-kit), and an
+  archived piece or no-go says when, why and what replaced it. `abu kit` marks it, and `abu validate` refuses a
+  live item that points at one.
+- `abu check-kit` finds three things it missed: a line added inside an older CSS rule under `--added`, a colour
+  after a word in a stylesheet (`border: 1px solid #f00`), and the colours of a wholly archived kit. A surface may
+  show findings it did not show before.
+
 ## 1.53.0 (2026-12-29)
 
 - Sounds (spec v0.66 and v0.67): a universe keeps each brand sound as a saved file, with when to use it, when not to,

@@ -1,10 +1,19 @@
 # Agentic Brand Universe — Cartridge Spec
 
-**v0.67 - 2026-12-29.** The version-controlled brand-universe (cartridge) format: the first-principles
+**v0.68 - 2026-12-29.** The version-controlled brand-universe (cartridge) format: the first-principles
 architecture for a brand as version-controlled canon + golden assets, agentically writable,
 composable, and evolvable, rendered into any deliverable. Home: `agenticbranduniverse.com`.
 Reference implementations: the Nation of Fire universe (storybooks) and Build on Anthropic (a
 documentation brand: explanatory plates, ink-line illustration, share cards, a slide deck).
+
+> **v0.68 changelog - A kit names its standard, and an archived piece says so.**
+> On 2026-12-29, §13.1 lets a kit carry `"standard": "https://hypercontext.wiki/standards/brand-kit/v1"`
+> ([the brand kit standard](https://standards.supersuit.co/brand-kit)); `validate` refuses any other value.
+> It checks `lifecycle` and the `archived` block on a piece or a no-go, and refuses a live item that
+> points at an archived piece. `abu kit` marks archived items. A wholly archived kit lends its colours to
+> no surface. `check-kit --added` counts a line added inside an older rule, and the palette check reads a
+> colour that follows a word in a stylesheet (`border: 1px solid #f00`). A kit with no `standard` may
+> still name a replacement in prose.
 
 > **v0.67 changelog - Sounds say when to use them and where they came from.**
 > On 2026-12-29, §13.3 adds `for` and `notFor` to each sound and approved `usage` to the palette.
@@ -3168,7 +3177,7 @@ records where a rule was discovered. The collection is OPTIONAL: a universe with
 validates unchanged. This is how a genre discovered making one book (SPEC §5, craft is discovered then
 encoded) is paid for once and reused by every future property and universe.
 
-### 13.1 The kit: pieces and no-gos (v0.60)
+### 13.1 The kit: pieces and no-gos (v0.60, archiving v0.68)
 
 A brand is made of small reusable parts (a selection state, a button, a thread of stripes, a
 section marker) and of things it refuses. Before v0.60 neither had a typed home: pieces lived as
@@ -3184,6 +3193,7 @@ so the later file used to replace the earlier one silently. The shape:
 ```jsonc
 {
   "id": "brand-kit", "kind": "kit", "name": "...", "summary": "...",
+  "standard": "https://hypercontext.wiki/standards/brand-kit/v1",   // a new kit carries it; any other value is refused
   "tokensFrom": "canon/craft/the-ascent.json#tokens",   // optional: the map a recipe's tokens name
   "surfacePalettes": {                                   // optional: a product surface's own generated theme
     "supertools": { "from": ["generators/maison-roles/out/maison-roles.json"], "note": "why" }
@@ -3229,6 +3239,18 @@ composed of it, #73); and, in a universe that keeps a kit, a generator whose `ge
 `approved.notAKitPiece` says why it is not one (an approved output is golden, and a golden thing
 outside the kit gets redrawn instead of reused, #74).
 
+**An archived item stays, and says so (v0.68).** A piece or a no-go the brand no longer uses carries
+`"lifecycle": "archived"` and `"archived": { "on", "reason", "supersededBy"? }`. `validate` refuses any
+other `lifecycle` word than `active` or `archived`, an archived item with no whole block, a block on an item
+that is not archived, and a live piece's `drawsFrom` or a live no-go's `instead` that names an archived
+piece. In a kit that names the standard, `supersededBy` is an id: a piece for a piece, a piece or a no-go for
+a no-go. The replacement may itself be archived later, so an old record is never rewritten; the engine
+follows the chain to the live item and refuses a circle. With no single replacement the key is left out. A
+kit without `standard` may say it in prose. `abu kit` prints `ARCHIVED <date>, use <id>` beside the item.
+An archived no-go still runs in `check-kit`, on every surface, so a refusal the brand has reversed loses its
+`detect` in the same change (`validate` asks an archived no-go that names a file for none). Earned 2026-12-29 on continental-works, where 37 of a retired look's 45
+items were marked archived and `abu kit` printed them exactly like live ones.
+
 **Supersession is recorded, never deleted.** When a ruling replaces a canon line, the live line is
 rewritten to point at the piece, the old words are kept in a supersession note beside it with the
 date and the verbatim, and the no-go's `supersedes` names the line, which `validate` then holds
@@ -3255,6 +3277,12 @@ value, and until 2026-10-14 those sentences put the refused colour on the palett
 canon first, never typed into a surface. `--no-palette` skips it. The exit-2 case is now "no no-go
 declares a detector AND no kit names a `tokensFrom`".
 
+In a stylesheet a colour also counts after a word, as in `border: 1px solid #f00` (v0.68); an id in a
+selector or a hex in a string does not. `hsl()` and named colours are not read. **A kit whose every piece and no-go is archived
+lends its colours to nobody** (v0.68; when it was the only palette, white alone is allowed): a surface still on that look names the old token file in
+`surfacePalettes` and is checked with `--surface`. A kit with one live item, or with no items, keeps its
+palette, so a retired look's colours belong in a token file of their own.
+
 **A surface can wear its own palette: `--surface <name>` (2026-12-08).** `tokensFrom` is the house
 palette, and a product surface often wears a theme a generator computes from it instead (a roles
 table, a brand-theme record): mixes of the tokens, and a few values a person approved that no token
@@ -3269,7 +3297,7 @@ Supertools is generated from, and check-kit still called them off-palette, becau
 palette it knew was the house's.
 
 **`--added <range>` judges only what a change adds.** It keeps the hits on lines the git range adds
-(`origin/main..HEAD`) in the repos the paths live in, so a surface carrying old debt can still ship
+(`origin/main..HEAD`; since v0.68 also a match that starts on an old line, when the file without the added lines no longer has it) in the repos the paths live in, so a surface carrying old debt can still ship
 clean work, and a push guard can refuse exactly what the push introduces. A path outside git, or a
 range git refuses, is exit 2, never a silent pass. Earned when Gary asked that the Continental Works
 plugin refuse any push of a CW surface that had not consulted ABU, after a session restyled a page
@@ -3297,7 +3325,7 @@ fixing a finding means deleting its row. A missing or unreadable baseline is exi
 **`abu-allow: <reason>` waives one line, and only with a reason (engine 1.45.0).** Written in any
 comment syntax at the end of the line, or as a comment by itself on the line directly above, it
 lets that line's findings through. A waiver at the end of a line of code never excuses the line
-under it. A bare `abu-allow:` waives nothing and the refusal says so, because a skip nobody can
+under it. A finding over several lines is waived where it starts or where it ends (v0.68). A bare `abu-allow:` waives nothing and the refusal says so, because a skip nobody can
 explain is how drift comes back. Waived lines are counted in the summary (`clean, 3 waived`) and
 never written into a baseline. The case it exists for is a faithful mockup of another product's
 interface: an iMessage simulator keeps the real iOS blue, which the brand refuses as a BRAND

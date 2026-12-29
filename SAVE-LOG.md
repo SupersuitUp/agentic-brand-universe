@@ -1,3 +1,7 @@
+## 2026-12-29: a kit names its standard, and an archived piece says so (v1.54.0, spec v0.68)
+
+- 2026-12-29 v1.54.0: a kit may name the brand-kit standard, `validate` checks archived items, `abu kit` marks them, and `check-kit` catches violations added inside an older rule and colours after a word. Earned by a retired look whose 37 archived items printed exactly like live ones.
+
 ## 2026-12-29: sounds say when to use them and where they came from (v1.53.0, spec v0.67)
 
 - 2026-12-29 v1.53.0: each sound gains `for` and `notFor`, the palette gains approved `usage`, and an edited sound names a recipe beside it that chains to its raw take. Earned by 17 real sounds whose edits sat squeezed in a settings field. Also: the suite checks the npm version, stuck at 1.48.0 for three releases. Releases the 2026-11-30 to 2026-12-24 entries below.
