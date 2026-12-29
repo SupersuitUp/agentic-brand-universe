@@ -9,7 +9,7 @@ A pack without a `gate` is rejected: a gateless pack is a mood board, not a Styl
 Usage:
   python3 scaffold.py --dir <pack-dir> --id <id> --name "<name>" \\
     --anchor <path-to-anchor.png> \\
-    --ref <path.png> [--ref ...]            (3-8 total, anchor auto-included) \\
+    --ref <path.png> [--ref ...]            (3-8 is best, anchor auto-included) \\
     --style-line "<one-line look>" \\
     --palette-ground '#0a1030,#141c46' [--palette-fill ... --palette-line ...] \\
     --reject <pole> [--reject ...] \\
@@ -33,10 +33,17 @@ picked, and pack.json records the pick, the directions considered and the decisi
 <explore-out-dir> is one explore run (`<id>.png` files) or a folder of runs, one per subject
 (`<subject>/<id>.png`). --scope-use writes the pack's TYPED scope, which generate.py enforces.
 """
-import argparse, datetime, hashlib, json, os, shutil, sys
+import argparse, datetime, hashlib, json, os, pathlib, shutil, sys
 
 sys.path.insert(0, os.path.dirname(os.path.abspath(__file__)))
 import bless_ref  # noqa: E402  (one writer of a blessing marker)
+# Found by looking up for it, since this runs from a clone and from a plugin cache, and through a link.
+_here = pathlib.Path(__file__).resolve()
+_engine = next((c / "engine" for c in _here.parents if (c / "engine" / "agenticstory").is_dir()), None)
+if _engine is None:
+    sys.exit(f"scaffold: cannot find the ABU engine above {_here}. Reinstall the abu plugin.")
+sys.path.insert(0, str(_engine))
+from agenticstory.pack import STANDARD, approval, pack_problems  # noqa: E402  (the rules `abu check-pack` runs)
 
 # Files an explore run writes that are not directions: the sheets.
 _SHEETS = ("contact-sheet", "contact_sheet", "at-size-sheet", "sheet", "montage")
@@ -200,7 +207,14 @@ def main():
         if ap_ in seen: continue
         seen.add(ap_); src_list.append(ap_)
     if not (3 <= len(src_list) <= 8):
-        sys.exit(f"scaffold: need 3-8 refs total (got {len(src_list)}); the look is the references")
+        print(f"  NOTE: {len(src_list)} picture(s). 3 to 8 hold a look best: with fewer, the model copies what they show too.")
+
+    before = {}  # every file this run writes over, so a refused rebuild can put it back
+
+    def put(source, target):
+        if target not in before:
+            before[target] = pathlib.Path(target).read_bytes() if os.path.exists(target) else None
+        shutil.copy2(source, target)
 
     ref_rel = []
     anchor_rel = None
@@ -215,7 +229,7 @@ def main():
                and not _same_bytes(dest, src)):
             stem, ext = os.path.splitext(base); dest = os.path.join(refs_dir, f"{stem}-{n}{ext}"); n += 1
         if os.path.abspath(dest) != src:
-            shutil.copy2(src, dest)
+            put(src, dest)
             # CARRY THE PROVENANCE WITH THE REF.
             # generate.py writes `<image>.recipe.json` beside every render, and copying
             # the image alone strands it: the pack ends up holding art that nothing can
@@ -227,7 +241,7 @@ def main():
             # and the scaffolder was left to do it again, which it did.
             sidecar = src + ".recipe.json"
             if os.path.exists(sidecar):
-                shutil.copy2(sidecar, dest + ".recipe.json")
+                put(sidecar, dest + ".recipe.json")
             else:
                 unprovenanced.append(base)
             # CARRY A BLESSING WITH THE REF TOO (v0.41). `bless_ref.py` records that a
@@ -237,8 +251,8 @@ def main():
             # often. Same reasoning as the recipe above: the sidecar is part of the ref.
             blessing = src + ".blessed.json"
             if os.path.exists(blessing):
-                shutil.copy2(blessing, dest + ".blessed.json")
-        rel = os.path.relpath(dest, pack)
+                put(blessing, dest + ".blessed.json")
+        rel = os.path.relpath(dest, pack).replace(os.sep, "/")  # a pack reads the same on every computer
         ref_rel.append(rel)
         if src in named:
             promoted[rel] = src
@@ -250,10 +264,11 @@ def main():
     if a.palette_line:   palette["line"]   = [c.strip() for c in a.palette_line.split(",") if c.strip()]
 
     manifest = {
+        "standard": STANDARD,
         "id": a.id, "name": a.name,
         "anchor": anchor_rel,
         "refs": ref_rel,
-        "palette": palette,
+        **({"palette": palette} if palette else {}),
         "styleLine": a.style_line,
         "rejectedPoles": a.reject,
         "gate": a.gate,
@@ -270,10 +285,20 @@ def main():
                              "decided": decided}
     if promoted:
         manifest["promotedFrom"] = {
-            "explore": [os.path.relpath(os.path.abspath(os.path.expanduser(d)), pack)
+            "explore": [os.path.relpath(os.path.abspath(os.path.expanduser(d)), pack).replace(os.sep, "/")
                         for d in a.from_explore],
             "pick": a.pick, "considered": considered, "decided": decided,
-            "refs": {r: os.path.relpath(s, pack) for r, s in promoted.items()}}
+            "refs": {r: os.path.relpath(s, pack).replace(os.sep, "/") for r, s in promoted.items()}}
+    # Judge the record before it replaces a pack that works. A picture this run is about to approve again is not
+    # judged on its old approval; every other approval is.
+    broken = pack_problems(manifest, pathlib.Path(pack), a.id, approving=set(promoted))
+    if broken:
+        for target, old in before.items():
+            if old is None:
+                os.remove(target)
+            else:
+                pathlib.Path(target).write_bytes(old)
+        sys.exit("scaffold: this pack breaks the style pack standard, so nothing in the pack was changed:\n  " + "\n  ".join(broken))
     with open(os.path.join(pack, "pack.json"), "w") as f:
         json.dump(manifest, f, indent=2)
 
@@ -293,10 +318,14 @@ def main():
                 + (f" over {', '.join(c for c in considered if c != a.pick)}"
                    if len(considered) > 1 else ""))
         for rel in promoted:
-            state, _m = bless_ref.state_of(pack, rel)
+            state, _why = approval(pathlib.Path(pack), rel)
             if state == "blessed":
                 continue
             bless_ref.cmd_bless(pack, manifest, rel, by, note, rebless=state != "unblessed")
+    broken = pack_problems(manifest, pathlib.Path(pack), a.id)
+    if broken:
+        sys.exit("scaffold: the pack is written and breaks the style pack standard. Fix these, then run "
+                 "`abu check-pack`:\n  " + "\n  ".join(broken))
     if unprovenanced:
         print(f"  WARNING: {len(unprovenanced)} ref(s) copied with NO recipe sidecar: "
               f"{', '.join(unprovenanced)}. These are un-auditable: no divergence check can\n"

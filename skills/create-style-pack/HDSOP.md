@@ -30,8 +30,8 @@ register should source its anchor and rejected poles from a shared pack.
 
 # Inputs / Prerequisites
 
-- **3 to 8 blessed reference images** sharing the look. Fewer than 3 and the model has too little
-  to lock onto; more than 8 and you are curating rather than defining.
+- **Blessed reference images** sharing the look. 3 to 8 is best, and one is allowed: with fewer the
+  model copies what they show too, and with more they start to disagree.
 - **A content-neutral ANCHOR**: a swatch of palette, light and finish with no subject. A reference
   outranks negative words, so a busy anchor leaks its content into every render.
 - The style line: one sentence naming medium, line, fills, light, finish.
@@ -58,8 +58,8 @@ Steps say WHAT happens. The flowchart says who; Automation Opportunities holds t
 3. Run `--status` before describing the pack to anyone. Partial coverage is fine and common;
    reporting a half-blessed pack as blessed is not.
 4. Scaffold with `scripts/scaffold.py`, which copies every ref into the pack, writes `pack.json`,
-   and fails loudly on a missing ref, a count outside 3 to 8, an anchor that is not among the
-   refs, or no gate.
+   and fails loudly on a missing ref, an anchor that is not among the refs, no gate, or any other
+   break of the style pack standard. A count outside 3 to 8 gets a note.
 5. Sanity-read the manifest: the anchor is the content-neutral one and listed first, and the gate
    reads as checkable pixel assertions rather than as vibes.
 6. Prove it round-trips: run `on-brand-image` once against the pack with a simple scene and read
@@ -73,7 +73,7 @@ Amber = irreducibly human. Blue = agent-executed or agent-proposed.
 
 ```mermaid
 flowchart TD
-    A[The same style words keep being retyped] --> B{Are there 3 to 8 blessed images?}
+    A[The same style words keep being retyped] --> B{Is there a blessed image, best 3 to 8?}
     B -->|No| C[Gather or generate until there are]
     C --> B
     B -->|Yes| D{Is the anchor content-neutral?}
@@ -154,4 +154,5 @@ enforced by an agent remembering to look at the swatch.
 
 | Version | Date | Changes |
 |---|---|---|
+| 0.2 | 2026-12-29 | 3 to 8 pictures is advice, not a refusal; the pack is held to the style pack standard before it is written. |
 | 0.1 | 2026-09-14 | Written from the skill file, read rather than recalled. |

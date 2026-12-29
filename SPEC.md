@@ -1,10 +1,17 @@
 # Agentic Brand Universe — Cartridge Spec
 
-**v0.68 - 2026-12-29.** The version-controlled brand-universe (cartridge) format: the first-principles
+**v0.69 - 2026-12-29.** The version-controlled brand-universe (cartridge) format: the first-principles
 architecture for a brand as version-controlled canon + golden assets, agentically writable,
 composable, and evolvable, rendered into any deliverable. Home: `agenticbranduniverse.com`.
 Reference implementations: the Nation of Fire universe (storybooks) and Build on Anthropic (a
 documentation brand: explanatory plates, ink-line illustration, share cards, a slide deck).
+
+> **v0.69 changelog - A style pack names its standard, and is checked wherever it lives.**
+> On 2026-12-29, §4.7 lets a pack carry `"standard": "https://hypercontext.wiki/standards/style-pack/v1"`
+> ([the style pack standard](https://standards.supersuit.co/style-pack)). `abu check-pack <pack>` holds one pack to
+> it with no universe, and `validate` does the same for every pack in a universe that names it. `generate.py`
+> refuses such a pack when it is broken, and every render through a pack prints the pack's `gate` and keeps it in
+> the recipe as `packGate`. `palette` is optional. A pack with no `standard` validates and renders as before.
 
 > **v0.68 changelog - A kit names its standard, and an archived piece says so.**
 > On 2026-12-29, §13.1 lets a kit carry `"standard": "https://hypercontext.wiki/standards/brand-kit/v1"`
@@ -2214,15 +2221,16 @@ them" — which has no recurring-identity requirement and therefore no need for 
 ```
 <pack>/
   pack.json         # the manifest (below)
-  refs/*.png        # 3-8 style reference images: the load-bearing source of the look
+  refs/*.png        # the style reference images, 3-8 is best: the load-bearing source of the look
 ```
 
 ```jsonc
 {
+  "standard": "https://hypercontext.wiki/standards/style-pack/v1",   // a new pack carries it (v0.69)
   "id": "anthropic-plate",
   "name": "Anthropic ink-line plate",
   "anchor": "refs/hands-blocks.png",          // the one ref always passed FIRST
-  "refs": ["refs/hands-blocks.png", "..."],   // 3-8, pack-relative; a subject-matched one is chosen per render
+  "refs": ["refs/hands-blocks.png", "..."],   // 3-8 is best, pack-relative; a subject-matched one is chosen per render
   "palette": { "ground": ["#CC785C","#F5F1E9","#B9C7BA","#C9C3DE"], "fill": ["#F5F1E9"], "line": ["#1A1A17"] },
   "styleLine": "single-weight wobbly black ink brush line, flat cream fills, flat solid ground, face-on",
   "rejectedPoles": ["neon","3D/CGI/Pixar","perspective","isometric","shading","gradients","coloured linework","any text"],
@@ -2241,6 +2249,27 @@ them" — which has no recurring-identity requirement and therefore no need for 
 }
 ```
 
+- **Checked with no universe (v0.69): `abu check-pack <pack> [--json]`.** A pack is portable, and until v0.69
+  only its `scope` and `sounds` were validated, and only inside a universe. The verb reports every defect at
+  once: another `standard`; an `id` that is not kebab-case; no `name` or `styleLine`; no `refs`, a ref that
+  is not a plain relative path (no `.`, `..`, `//`, `:`, leading `/` or `~`, so the checker and the image maker open the
+  same file), one that is not a picture by its ending, one that is missing, cannot be opened or a link out of the pack, or two that are the same picture; an `anchor` that is not one of them; an
+  empty `palette` or `gate`; `rejectedPoles` that is not a list; a `textPolicy` outside the three; a
+  `maxElements` below 1; a `requiredEntities` that is not a list; a malformed `scope`; and a `.blessed.json`
+  that has no `blessedBy`, no dated `blessedOn` or no whole `sha256`, cannot be read, or approves bytes the file no
+  longer has. It then prints how many pictures a named person approved. An unapproved picture, and a count
+  outside 3 to 8, are reported and never refused. Exit 0 clean, 1 with
+  defects, 2 when there is no readable pack. `validate` runs the same rules on the packs under
+  `reference/style/` that carry `standard`, and reports a `pack.json` there it cannot read; an older pack stays with `lint-universe`. `scaffold.py` writes
+  `standard`, and refuses a pack that breaks it before it replaces the `pack.json` already there.
+- **A stamped pack is held to it before a render is spent (v0.69).** `generate.py` refuses a pack that carries
+  `standard` and breaks it. It used to skip a ref missing from disk without a word, which renders a different
+  look under the pack's name; an older pack still does. Every render through a pack prints the pack's `gate`
+  and writes it to the recipe as `packGate`, so the checks reach whoever looks at the picture, and a later
+  change to the pack does not change what this picture was held to. In a stamped pack `anchorSubject` goes into the
+  prompt as a thing not to draw unless the request asks for it. `generate.py` puts `styleLine` and
+  `rejectedPoles` in the prompt. `palette`, `textPolicy` and `maxElements` are read by the person or agent who
+  writes the prompt and checks the result; no code enforces them.
 - **Consumed two ways.** (a) **Quick mode** — the `on-brand-image` skill takes a pack path + a scene
   and generates + reads-back, no `universe.json` in sight. (b) **Full mode** — a `register` MAY set
   `stylePack: "<id-or-path>"` to source its `anchor` + `rejectedPoles` from a pack instead of inlining

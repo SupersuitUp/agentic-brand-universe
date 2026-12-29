@@ -234,6 +234,8 @@ class CanonStore:
         # can read them, checked here so the two records of one decision cannot drift apart.
         from .scope import validate_scopes
         problems += validate_scopes(self.dir, self.manifest)
+        from .pack import validate_packs
+        problems += validate_packs(self.dir)
         from .kit import validate_kits
         problems += validate_kits(self.dir, self.craft, self.generators)
         from .lines import validate_lines

@@ -56,6 +56,41 @@ class TestTextPolicy(unittest.TestCase):
         r, _ = self.scaffold("--text-policy", "none", "--sound", "warm-sting")
         self.assertIn("--sound takes role=sound-id", r.stderr)
 
+    def test_a_rebuild_that_breaks_the_standard_leaves_the_working_pack_alone(self):
+        r, out = self.scaffold("--text-policy", "none")
+        before = (out / "pack.json").read_text()
+        r, _ = self.scaffold("--text-policy", "none", "--id", "Flat Poster")
+        self.assertNotEqual(r.returncode, 0); self.assertIn("kebab-case", r.stderr)
+        self.assertEqual((out / "pack.json").read_text(), before)
+
+    def test_a_rebuild_with_a_bad_approval_leaves_the_working_pack_alone(self):
+        r, out = self.scaffold("--text-policy", "none")
+        before = (out / "pack.json").read_text()
+        (out / "refs" / "b.png.blessed.json").write_text("{}")
+        r, _ = self.scaffold("--text-policy", "none", "--name", "Another")
+        self.assertNotEqual(r.returncode, 0); self.assertIn("blessedBy", r.stderr)
+        self.assertEqual((out / "pack.json").read_text(), before)
+
+    def test_a_refused_rebuild_puts_every_file_back(self):
+        r, out = self.scaffold("--text-policy", "none")
+        good = out / "refs" / "b.png.blessed.json"; good.write_text('{"kept": true}')
+        (self.src / "b.png.blessed.json").write_text("{}")
+        (self.src / "b.png.recipe.json").write_text("{}")
+        self.scaffold("--text-policy", "none", "--name", "Another")
+        self.assertEqual(good.read_text(), '{"kept": true}')
+        self.assertFalse((out / "refs" / "b.png.recipe.json").exists())
+
+    def test_one_picture_is_enough_and_the_advice_is_said(self):
+        self.args = []
+        r, out = self.scaffold("--text-policy", "none")
+        self.assertEqual(r.returncode, 0, r.stderr); self.assertIn("3 to 8", r.stdout)
+        self.assertEqual(json.loads((out / "pack.json").read_text())["refs"], ["refs/a.png"])
+
+    def test_it_runs_through_a_link(self):
+        link = pathlib.Path(self.t.name) / "s.py"; link.symlink_to(SCAFFOLD)
+        r = subprocess.run([sys.executable, str(link), "--help"], capture_output=True, text=True)
+        self.assertEqual(r.returncode, 0, r.stderr)
+
     def test_an_unknown_policy_is_rejected(self):
         r, _ = self.scaffold("--text-policy", "some")
         self.assertNotEqual(r.returncode, 0)

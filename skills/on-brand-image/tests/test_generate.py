@@ -435,6 +435,40 @@ class TestRefOrdering(GenerateCase):
         r = self.run_main(*self.base("--style-pack", pack))
         self.assertEqual([os.path.basename(p) for p in r.uploads], ["anchor.png"])
 
+    def _stamped(self, **over):
+        pack = make_pack(self.tmp, name="stamped", rejected=("photorealism",))
+        m = json.loads((Path(pack) / "pack.json").read_text())
+        m.update({"standard": "https://hypercontext.wiki/standards/style-pack/v1", "palette": {"ground": ["#FFFFFF"]},
+                  "gate": ["every shape is flat", "no text anywhere"], "textPolicy": "none"}, **over)
+        (Path(pack) / "pack.json").write_text(json.dumps(m))
+        return pack
+
+    def test_a_pack_that_names_the_standard_is_refused_when_a_picture_is_missing(self):
+        pack = self._stamped()
+        self.run_main(*self.base("--style-pack", pack))
+        os.remove(os.path.join(pack, "refs", "b.png"))
+        with self.assertRaises(SystemExit) as e:
+            self.run_main(*self.base("--style-pack", pack))
+        self.assertIn("refs/b.png", str(e.exception))
+
+    def test_what_the_anchor_shows_is_kept_out_of_the_picture(self):
+        r = self.run_main(*self.base("--style-pack", self._stamped(anchorSubject="a red sailboat")))
+        self.assertIn("a red sailboat", r.prompt)
+        self.assertNotIn("sailboat", self.run_main(*self.base("--style-pack", self._stamped())).prompt)
+
+    def test_an_older_packs_malformed_gate_never_costs_the_recipe(self):
+        for bad in (1, "no text", ["ok", 3]):
+            pack = make_pack(self.tmp, name="old")
+            m = json.loads((Path(pack) / "pack.json").read_text()); m["gate"] = bad
+            (Path(pack) / "pack.json").write_text(json.dumps(m))
+            self.assertNotIn("packGate", self.run_main(*self.base("--style-pack", pack)).recipe)
+
+    def test_the_packs_checks_come_back_with_the_picture(self):
+        out = io.StringIO()
+        with contextlib.redirect_stdout(out):
+            r = self.run_main(*self.base("--style-pack", self._stamped()))
+        self.assertEqual(r.recipe["packGate"], ["every shape is flat", "no text anywhere"])
+
     def test_a_pack_with_no_anchor_still_orders_its_refs(self):
         pack = make_pack(self.tmp, anchor=None, refs=["refs/b.png", "refs/c.png"])
         r = self.run_main(*self.base("--style-pack", pack))

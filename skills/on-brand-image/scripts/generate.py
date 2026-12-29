@@ -554,6 +554,17 @@ def main():
         with open(pack_file) as fh:
             pack = json.load(fh)
 
+        # A pack that names the standard is held to it before a render is spent (SPEC 4.7, v0.69). An older pack
+        # keeps its old behaviour, a missing ref skipped included.
+        if not isinstance(pack, dict):
+            sys.exit(f"generate.py: {pack_file} is not a style pack (a JSON object)")
+        if "standard" in pack:
+            _engine_on_path()
+            from agenticstory.pack import pack_problems
+            broken = pack_problems(pack, pathlib.Path(pack_dir), str(pack.get("id")))
+            if broken:
+                sys.exit("generate.py: this style pack breaks its standard; nothing was rendered:\n  " + "\n  ".join(broken))
+
         # requiredEntities (SPEC 4.7): refuse before spending a render.
         problem = required_entity_problem(pack, a.entity, a.waive_entity)
         if problem:
@@ -605,6 +616,11 @@ def main():
         parts = [prompt.strip()]
         if style_line:
             parts.append(style_line)
+        # A picture outranks a general "do not copy the content", so what the anchor shows is named (as every
+        # canon compiler already does). An older pack's prompt does not change.
+        if "standard" in pack and pack.get("anchorSubject"):
+            parts.append(f"One style reference shows this: {pack['anchorSubject'].strip().rstrip('.')}. Take only how it "
+                         "is drawn. Do not draw what it shows unless the request above asks for it.")
         if rejected:
             parts.append("Do NOT render it in any of these styles: "
                          + ", ".join(rejected) + ".")
@@ -828,6 +844,9 @@ def main():
             recipe["entityGate"] = gate
     if a.style_pack:
         recipe["stylePack"] = a.style_pack
+        # What this picture is held to, kept with it: the pack's checks can change later, this render's cannot.
+        if isinstance(pack.get("gate"), list) and pack["gate"] and all(isinstance(g, str) for g in pack["gate"]):
+            recipe["packGate"] = list(pack["gate"])
         if lifted:
             recipe["permitted"] = lifted
         if a.waive_entity:
@@ -857,6 +876,10 @@ def main():
     with open(out + ".recipe.json", "w") as f:
         json.dump(recipe, f, indent=2)
     print(f"[generate] {os.path.basename(out)} + {os.path.basename(out)}.recipe.json  (provenance written)")
+    if recipe.get("packGate"):
+        print("[generate] packGate: look at the picture and answer each one, yes or no:")
+        for i, g in enumerate(recipe["packGate"], 1):
+            print(f"  {i}. {g}")
     if recipe.get("guardGate"):
         print(f"[generate] guardGate: {len(recipe['guardGate'])} assertion(s) from "
               + ", ".join(fired_guards)

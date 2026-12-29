@@ -5,6 +5,7 @@ Agentic Brand Universe CLI.
   abu list <universe>                # entities + stories
   abu list-craft <universe>          # craft-canon records (spine/genre/register-rule/kit)
   abu kit <universe> [--json]        # the brand's pieces and no-gos (SPEC §13.1)
+  abu check-pack <pack>               # hold one Style Pack to its standard (no universe needed)
   abu check-kit <universe> <path>... # refuse a surface whose source uses a no-go
   abu check-share <site>            # refuse a page that would not unfurl as itself (no universe needed)
   abu lines <universe> [--json]      # the brand's golden lines (SPEC §13.2)
@@ -218,6 +219,9 @@ def build_parser() -> argparse.ArgumentParser:
     cs.add_argument("site", help="the site's root (a git checkout)")
     cs.add_argument("--added", metavar="RANGE", help="judge only pages this git range adds (e.g. origin/main..HEAD)")
     cs.add_argument("--json", action="store_true")
+    cp = sub.add_parser("check-pack", help="hold one Style Pack to the style pack standard (any folder, no universe)")
+    cp.add_argument("pack", help="the pack's folder, or its pack.json")
+    cp.add_argument("--json", action="store_true")
     rp = sub.add_parser("report", help="file what ABU got wrong: prints (or --open opens) a pre-filled GitHub issue; nothing is sent until you press submit")
     rp.add_argument("what", help="what happened, in a sentence")
     rp.add_argument("--expected", default="", help="what it should have done, and why")
@@ -499,6 +503,25 @@ def main(argv: list[str] | None = None) -> int:
             pass  # a test's StringIO, or a stream that cannot change
     ap = build_parser()
     args = ap.parse_args(argv)
+    # check-pack needs no universe either: a pack is portable.
+    if args.cmd == "check-pack":
+        from .pack import describe as describe_pack, load as load_pack
+        try:
+            got = describe_pack(*load_pack(args.pack))
+        except ValueError as e:
+            print(json.dumps({"error": str(e)}, indent=2) if args.json else f"check-pack: {e}")
+            return 2
+        if args.json:
+            print(json.dumps(got, indent=2))
+            return 1 if got["problems"] else 0
+        for p in got["problems"]:
+            print(p)
+        yes = sum(1 for s in got["refs"].values() if s == "blessed")
+        print(f"{yes} of {len(got['refs'])} pictures approved by a named person.")
+        for n in got["notes"]:
+            print(f"note: {n}")
+        print(f"check-pack: {len(got['problems'])} to fix" if got["problems"] else "check-pack: clean")
+        return 1 if got["problems"] else 0
     # check-share needs no universe: it is a check on any site.
     if args.cmd == "check-share":
         from .share import check_share, describe

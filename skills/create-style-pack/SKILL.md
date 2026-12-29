@@ -20,9 +20,9 @@ With no `node`, the engine runs directly: `PYTHONPATH="${ABU%/}/engine" python3 
 
 ## Inputs you need first
 
-- **3-8 blessed reference images** that share the look. Fewer than 3 and the model has too little to lock onto; more than 8 and you are curating, not defining. Prefer at least one **content-neutral** image as the `anchor` (a swatch of palette + light + finish with no subject), because a reference outranks negative words and a busy anchor leaks its content into every render (the Nation of Fire lesson: a style anchor must never depict a canon character).
+- **Blessed reference images** that share the look: 3 to 8 is best, and one is allowed. With fewer than 3 the model copies what they show too; with more than 8 they start to disagree. Prefer at least one **content-neutral** image as the `anchor` (a swatch of palette + light + finish with no subject), because a reference outranks negative words and a busy anchor leaks its content into every render (the Nation of Fire lesson: a style anchor must never depict a canon character).
 - **The style line** — one sentence naming the look (medium, line, fills, light, finish).
-- **Palette** — ground / fill / line colors (hex).
+- **Palette** — ground / fill / line colors (hex). Leave it out when the look has no fixed colors.
 - **The pack's ID names the MEDIUM, never the subject.** `-painterly`, `-hyperrealistic`,
   `-illuminated`, `-inkline` all survive the subject changing; `-community`, `-fellowship`,
   `-hero` do not, because the moment you render something else with them the name lies. A pack
@@ -57,8 +57,8 @@ python3 ~/.../skills/create-style-pack/scripts/scaffold.py \
 `<explore-out-dir>` is one run or a folder of runs, one per subject. Every subject's picked roll
 becomes a ref named for the subject, byte-identical with its recipe, and is BLESSED in the
 picker's name; `pack.json` records `promotedFrom` (the pick, every direction considered, the
-decision). A subject missing the pick is refused by name. Add `--ref` to reach the 3-8 a pack
-needs, and `--anchor` if the first pick should not be the anchor.
+decision). A subject missing the pick is refused by name. Add `--ref` to reach the 3 to 8
+that hold a look best, and `--anchor` if the first pick should not be the anchor.
 
 **If the look is for some uses only, give it a scope** (`--scope-use`, repeatable). It is typed
 (SPEC §4.7 v0.62): `generate.py` then refuses a render through the pack that does not say
@@ -93,8 +93,12 @@ sentence; keep the sentence as `--scope-subjects`.
      --text-policy none|diegetic|furniture \
      --max-elements 5
    ```
-   It copies every ref INTO `<pack>/refs/` (self-contained, §3a), writes `pack.json`, and fails loudly if a ref is missing, the count is out of 3-8, the anchor is not among the refs, or there is no gate.
+   It copies every ref INTO `<pack>/refs/` (self-contained, §3a), writes `pack.json`, and fails loudly if a ref is missing or the record breaks the standard, before it replaces a `pack.json` that works. A count outside 3 to 8 gets a note, not a refusal.
 3. **Sanity-read the manifest.** Confirm `anchor` is the content-neutral one and listed first; the gate reads like checkable pixel assertions ("ground is one flat X", "no text"), not vibes.
+   Then run `abu check-pack <pack>`: it holds the pack to
+   [the style pack standard](https://standards.supersuit.co/style-pack) and says how many pictures a named person
+   approved. An older pack is brought up to it the same way: fix what it names, then add
+   `"standard": "https://hypercontext.wiki/standards/style-pack/v1"`.
 4. **Prove it round-trips.** Run `on-brand-image` once against the new pack with a simple scene; read back against the gate. If a defect slips the gate, the gate is too loose — tighten an assertion and note it.
 5. **(Optional) Wire a universe to it.** If a universe should render its canon in this look, set `identity.register.stylePack: "<pack-id-or-relative-path>"` (SPEC §4.7 full mode) so canon renders and one-off images share ONE definition of the look. Registers that inline their anchor stay valid; this is additive.
 

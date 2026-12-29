@@ -3,6 +3,16 @@
 The npm package `@supersuit/abu` is the ABU engine at the same version as the `abu` Claude plugin;
 both are released by one `vX.Y.Z` tag. The full record of every version is [SAVE-LOG.md](./SAVE-LOG.md).
 
+## 1.55.0 (2026-12-29)
+
+- Style packs (spec v0.69): a pack names [the style pack standard](https://standards.supersuit.co/style-pack), and
+  `abu check-pack <pack>` holds any pack to it, with no universe. `abu validate` checks the packs that name it.
+- Making a picture through a pack prints the pack's own checks and keeps them in the recipe. A pack that names the
+  standard and breaks it is refused before anything is spent, a missing reference picture included. Its
+  `anchorSubject` goes into the prompt as a thing not to draw.
+- `create-style-pack` checks a pack before it replaces one that works, and takes one picture or more. 3 to 8 is now
+  advice. `abu validate` reports a `pack.json` it cannot read.
+
 ## 1.54.0 (2026-12-29)
 
 - The kit (spec v0.68): a kit names [the brand kit standard](https://standards.supersuit.co/brand-kit), and an

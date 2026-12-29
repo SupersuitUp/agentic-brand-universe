@@ -1,3 +1,7 @@
+## 2026-12-29: a style pack names its standard, and is checked wherever it lives (v1.55.0, spec v0.69)
+
+- 2026-12-29 v1.55.0: `abu check-pack` holds any style pack to the style-pack standard, `generate.py` refuses a broken one and hands back the pack's gate with every picture. Earned by reading 25 real packs: 12 named no text policy, 21 recorded no approval, and nothing checked a pack outside a universe.
+
 ## 2026-12-29: a kit names its standard, and an archived piece says so (v1.54.0, spec v0.68)
 
 - 2026-12-29 v1.54.0: a kit may name the brand-kit standard, `validate` checks archived items, `abu kit` marks them, and `check-kit` catches violations added inside an older rule and colours after a word. Earned by a retired look whose 37 archived items printed exactly like live ones.
