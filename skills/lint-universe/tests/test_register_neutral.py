@@ -53,6 +53,34 @@ def build(tmp, *, anchor=False, neutral=True, role=None):
     return root
 
 
+def pack_only(root, make=True):
+    """The look is a Style Pack and no inline anchor, which every renderer accepts (SPEC 4.7)."""
+    u = json.loads((root / "universe.json").read_text())
+    u["identity"]["register"] = {"name": "ink", "stylePack": "reference/style/ink"}
+    (root / "universe.json").write_text(json.dumps(u))
+    d = root / "reference" / "style" / "ink"; d.mkdir(parents=True)
+    (d / "pack.json").write_text(json.dumps({"id": "ink", "anchor": "a.png"}))
+    if make:
+        (d / "a.png").write_bytes(b"\x89PNG")
+    return root
+
+
+class PackIsTheLook(unittest.TestCase):
+    def test_a_pack_alone_is_a_locked_look(self):
+        with tempfile.TemporaryDirectory() as t:
+            self.assertNotIn("REGISTER-UNLOCKED", run(pack_only(build(t)))[0])
+
+    def test_a_pack_whose_picture_is_elsewhere_is_not(self):
+        for a in ("/etc/passwd", "pack.json"):
+            with tempfile.TemporaryDirectory() as t:
+                r = pack_only(build(t)); (r / "reference/style/ink/pack.json").write_text(json.dumps({"id": "ink", "anchor": a}))
+                self.assertIn("REGISTER-UNLOCKED", run(r)[0], a)
+
+    def test_a_pack_with_no_picture_is_not(self):
+        with tempfile.TemporaryDirectory() as t:
+            self.assertIn("REGISTER-UNLOCKED", run(pack_only(build(t), make=False))[0])
+
+
 def run(root):
     lint.E.clear(); lint.W.clear()
     lint.lint(str(root))

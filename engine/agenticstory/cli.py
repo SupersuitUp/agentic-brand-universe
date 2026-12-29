@@ -653,7 +653,7 @@ def main(argv: list[str] | None = None) -> int:
             written = scaffold.scaffold_universe(
                 args.universe, name=args.name, asset_root=args.asset_root,
                 example=args.example, force=args.force)
-        except FileExistsError as e:
+        except (FileExistsError, ValueError) as e:
             print(f"init: {e}"); return 1
         print(f"init [{args.name}]: scaffolded {len(written)} file(s), conforms to spec v{SPEC_VERSION} ({SPEC_WIKI})")
         for p in written:
@@ -916,6 +916,12 @@ def main(argv: list[str] | None = None) -> int:
                 print(f"{'would rewrite' if args.check else 'rewrote'} {n:>4} string(s)  {f}")
         print(f"{dirty} of {len(args.files)} recipe(s) {'carry' if args.check else 'had'} private paths")
         return 1 if (args.check and dirty) else 0
+    if args.cmd == "validate" and (Path(args.universe) / "universe.json").is_file():
+        from .universe_standard import read_manifest
+        try:
+            read_manifest(Path(args.universe) / "universe.json")
+        except ValueError as e:
+            return _print_problems(f"validate [{Path(args.universe).name}]", [str(e)])
     store = CanonStore(args.universe)
 
     if args.cmd == "validate":

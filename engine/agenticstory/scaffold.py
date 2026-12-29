@@ -227,6 +227,14 @@ def scaffold_universe(
     if manifest.exists() and not force:
         raise FileExistsError(f"{manifest} already exists (use force=True to overwrite)")
 
+    from .pack import KEBAB, _plain
+    from .universe_standard import STANDARD
+    if not KEBAB.match(name):
+        raise ValueError(f"the name must be kebab-case, such as lantern-tea, got {name!r}")
+    taken = ("universe.json", ".gitignore", "canon", "stories")  # what this writes itself
+    if asset_root != "." and not (_plain(asset_root) and asset_root.split("/")[0] not in taken
+                                  and (root / asset_root).resolve().is_relative_to(root)):
+        raise ValueError(f"the asset root must be a folder of its own inside the universe, such as assets, got {asset_root!r}")
     baked_engine = baked_engine or engine_dir()
     written: list[str] = []
 
@@ -239,6 +247,7 @@ def scaffold_universe(
     # 1. manifest — carries spec PROVENANCE: which framework version this universe
     #    conforms to + the canonical wiki that defines it (like a BOOMERANG.md).
     write("universe.json", json.dumps({
+        "standard": STANDARD,
         "name": name,
         "assetRoot": asset_root,
         "spec": {
@@ -291,7 +300,7 @@ def scaffold_universe(
     ]) + "\n")
 
     # 2. canon dirs (keep empty dirs in git)
-    for d in ("canon/entities", "canon/relations", "stories", "reference/register"):
+    for d in ("canon/entities", "canon/relations", "stories", "reference/register", *([asset_root] if asset_root != "." else [])):
         write(f"{d}/.gitkeep", "")
 
     # 3. the gate + canon README

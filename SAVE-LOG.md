@@ -1,3 +1,7 @@
+## 2026-12-29: a brand universe names its standard (v1.57.0, spec v0.71)
+
+- 2026-12-29 v1.57.0: `validate` holds a `universe.json` that names the brand-universe standard to it, and `init` writes it. Earned by reading 12 real universes: 3 had no look, 2 had waived real-person approval with who and when only in prose, and 1 named two different looks.
+
 ## 2026-12-29: a character, place or object names its standard, and "locked" needs proof (v1.56.0, spec v0.70)
 
 - 2026-12-29 v1.56.0: `abu check-entity` and `validate` hold a record to the canon-entity standard, `add-entity` writes it, and `lock-shot` locks a stamped record only with pictures, invariants and a named person. Earned by reading 602 real records: 113 named no person as approver, 97 had no invariants and 72 had no day.

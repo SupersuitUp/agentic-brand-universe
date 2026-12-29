@@ -1,10 +1,19 @@
 # Agentic Brand Universe — Cartridge Spec
 
-**v0.70 - 2026-12-29.** The version-controlled brand-universe (cartridge) format: the first-principles
+**v0.71 - 2026-12-29.** The version-controlled brand-universe (cartridge) format: the first-principles
 architecture for a brand as version-controlled canon + golden assets, agentically writable,
 composable, and evolvable, rendered into any deliverable. Home: `agenticbranduniverse.com`.
 Reference implementations: the Nation of Fire universe (storybooks) and Build on Anthropic (a
 documentation brand: explanatory plates, ink-line illustration, share cards, a slide deck).
+
+> **v0.71 changelog - A brand universe names its standard.**
+> On 2026-12-29, §11 lets `universe.json` carry `"standard": "https://hypercontext.wiki/standards/brand-universe/v1"`
+> ([the brand universe standard](https://standards.supersuit.co/brand-universe)). `init` writes it, and `validate` then
+> holds the file to it, beside the checks of every part in the universe. It refuses a look that is not there, two
+> looks at once, files outside the universe, and real-person approval turned off by nobody. `init`
+> refuses a name that is not kebab-case and an asset root outside the universe. `lint-universe` and `universe-doctor`
+> accept a register whose look is a style pack alone, as every renderer does. A `universe.json` with no `standard`
+> validates as before.
 
 > **v0.70 changelog - A character, place or object names its standard, and "locked" needs proof.**
 > On 2026-12-29, §4.1 lets an entity a picture can show carry `"standard":
@@ -3065,6 +3074,16 @@ known by, that generic skills read.
   }
 }
 ```
+
+**Held to a standard (v0.71).** A `universe.json` with `"standard": "https://hypercontext.wiki/standards/brand-universe/v1"`
+is held by `validate` to [the brand universe standard](https://standards.supersuit.co/brand-universe); any other value is
+refused, and one with no `standard` validates as before. `init` writes it. It checks: `name` is kebab-case; `assetRoot`, when given, is a folder inside the universe; `mark`, when it ends
+like a picture, and `favicon` are files there; `register` has a `name`, and its `stylePack`, with the pack's main picture, or its `anchor` is there, never
+both (the shooter already refused two); `preferTerms` can be read and its patterns
+compile; `subjectApproval.realLivingPerson` is one of its two values, and `none-required` carries `decided: {by, on,
+verbatim}` naming a person, since it waives everybody's consent at once; each surface's `tokens` file is inside the universe. `spec` stays the
+framework's own: `lint-universe` checks the pin, and the gate picks an engine at least that new. A `register` with no look yet is allowed, and no
+picture can be made from it. The wrong JSON shape is reported first and alone.
 
 **Register (v0.4).** A universe renders in one illustrative style. `identity.register` names it and
 points at a content-neutral **style anchor** the renderer passes as the first reference on every

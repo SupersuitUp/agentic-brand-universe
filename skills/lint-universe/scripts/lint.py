@@ -989,7 +989,19 @@ def lint(root):
     _lint_prefer_terms((u.get("identity") or {}).get("voice") or {})
 
     reg = u.get("identity", {}).get("register", {})
-    if not reg.get("anchor"):
+    pack_look = None
+    if not reg.get("anchor") and reg.get("stylePack"):
+        # The pack IS the register when no anchor is inlined (SPEC 4.7), and every renderer reads it so (register.py).
+        spec = str(reg["stylePack"])
+        pd = root/(spec if "/" in spec else f"reference/style/{spec}")
+        pj = jload(pd/"pack.json") if (pd/"pack.json").exists() else None
+        if isinstance(pj, dict) and isinstance(pj.get("anchor"), str) \
+                and pj["anchor"].lower().endswith((".png", ".jpg", ".jpeg", ".webp", ".avif", ".gif", ".heic", ".tif", ".tiff")) \
+                and (pd/pj["anchor"]).is_file() and (pd/pj["anchor"]).resolve().is_relative_to(pd.resolve()):
+            pack_look = pj["anchor"]
+    if pack_look:
+        pass
+    elif not reg.get("anchor"):
         # STILL AN ERROR, AND DELIBERATELY SO (v0.37). Register-neutral matrices made
         # the old MESSAGE false without making the finding false. `compose-spread` and
         # `render_cover` both refuse outright on a null `identity.register.anchor`

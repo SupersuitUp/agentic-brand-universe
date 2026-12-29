@@ -35,6 +35,12 @@ class TestGrader(unittest.TestCase):
         # the punch-list is sorted highest-impact first
         self.assertEqual(issues, sorted(issues, key=lambda x: -x[0]))
 
+    def test_a_look_that_is_a_style_pack_alone_counts(self):
+        d = tempfile.mkdtemp()
+        _write(d, "universe.json", {"name": "t", "identity": {"mark": "T", "voice": {"oneWord": ["x"]}, "register": {"name": "r", "stylePack": "ink"}}})
+        _write(d, "reference/style/ink/pack.json", {"id": "ink", "anchor": "a.png"}); _write(d, "reference/style/ink/a.png", "x")
+        self.assertEqual(grade.grade_universe(d)[1]["identity"], 15)
+
     def test_setting_without_scaleplate_loses_size_points(self):
         d = tempfile.mkdtemp()
         self._bare_universe(d)

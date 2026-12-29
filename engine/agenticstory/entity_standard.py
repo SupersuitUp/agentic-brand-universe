@@ -23,7 +23,7 @@ FOREIGN = re.compile(r"^[a-z0-9]+(-[a-z0-9]+)*:[a-z0-9]+(-[a-z0-9]+)*\Z")
 # The standard's rule is "a person". These are the forms this tool knows are not one, and the list may grow. A model's
 # name counts only alone or with a model word after it, because Claude, Ai and Todo are also people's names.
 NOBODY = {"ai", "todo", "tbd", "tba", "fixme", "none", "nobody", "n/a", "na", "pending", "unknown", "someone", "me", "you"}
-AGENT = re.compile(r"\b(autonomous|read-?back|sub-?agent|agent|assistant|chatgpt|gpt[-\d]*\w*|openai|codex|copilot|deepseek)\b"
+AGENT = re.compile(r"\b(autonomous|read-?back|sub-?agent|agent|bot|assistant|chatgpt|gpt[-\d]*\w*|openai|codex|copilot|deepseek)\b"
                    r"|^\s*(claude|gemini)[-\s]*($|\d|code\b|opus\b|sonnet\b|haiku\b|fable\b|neon\b|pro\b|flash\b|ultra\b|ai\b)"
                    r"|^\s*todo\s*[-:]", re.I)
 

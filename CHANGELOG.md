@@ -3,6 +3,17 @@
 The npm package `@supersuit/abu` is the ABU engine at the same version as the `abu` Claude plugin;
 both are released by one `vX.Y.Z` tag. The full record of every version is [SAVE-LOG.md](./SAVE-LOG.md).
 
+## 1.57.0 (2026-12-29)
+
+- A brand universe (spec v0.71): `universe.json` names [the brand universe
+  standard](https://standards.supersuit.co/brand-universe), and `abu validate` then checks it with every part inside.
+  `abu init` writes it for you. A universe without it works as before.
+- In such a universe, the look must be there and be one look, everything it names must be inside it, and only a named
+  person, on a day, in their own words, can turn off asking real people before they are drawn.
+- `abu init` refuses a name that is not kebab-case, or an asset folder outside the universe, before it writes anything.
+- `abu validate` names a `universe.json` it cannot read, which used to crash it.
+- `lint-universe` and `universe-doctor` accept a look that is a style pack alone. They used to ask for an anchor too.
+
 ## 1.56.0 (2026-12-29)
 
 - Characters, places and objects (spec v0.70): a record names [the canon entity

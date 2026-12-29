@@ -58,12 +58,17 @@ def grade_universe(udir):
 
     # 2) IDENTITY -------------------------------------------------------------
     reg = ident.get("register", {}) if isinstance(ident, dict) else {}
+    sp = str(reg.get("stylePack") or "")
+    pdir = sp if "/" in sp else f"reference/style/{sp}"
+    pack = (jload(root / pdir / "pack.json") or {}) if sp and (root / pdir / "pack.json").exists() else {}
+    pack = pack if isinstance(pack, dict) else {}
+    pack_anchor = isinstance(pack.get("anchor"), str) and bool(pack["anchor"]) and resolves(root, f"{pdir}/{pack['anchor']}")
     checks = {
         "register.name": bool(reg.get("name")),
-        "register.anchor resolves": resolves(root, reg.get("anchor")),
+        "register.anchor resolves": resolves(root, reg.get("anchor")) or (not reg.get("anchor") and pack_anchor),
         "mark": bool(ident.get("mark") or (uni.get("brand") or {}).get("mark") or ident.get("register")),
         "voice rules": bool(ident.get("voice")),
-        "stylePack resolves": resolves(root, reg.get("stylePack")) or resolves(root, (reg.get("stylePack") or "") + "/pack.json"),
+        "stylePack resolves": bool(sp) and resolves(root, pdir + "/pack.json"),
     }
     got = sum(1 for v in checks.values() if v)
     scores["identity"] = round(15 * got / len(checks))

@@ -104,6 +104,8 @@ python3 -m agenticstory.cli init <repo>/<slug>-universe --name <slug> [--example
   entity register, render read-back, voice gate, the renderer) are **framework skills** the
   universe inherits, parameterized by this universe's path + `identity` (SPEC §11). A universe
   ships data, not skill code.
+- `universe.json` names [the brand universe standard](https://standards.supersuit.co/brand-universe), so `abu validate <universe>`
+  holds it to it from then on.
 - The command prints a `validate → OK`. If it is not OK, stop and fix before seeding canon.
 
 ### Phase 3 — Seed the first canon

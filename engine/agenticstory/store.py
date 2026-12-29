@@ -5,7 +5,7 @@ Loads a universe directory into a queryable in-memory graph of entities and
 relations. A universe is:
 
     <universe>/
-      universe.json                 # { "name", "assetRoot" }  assetRoot is where entity asset paths resolve
+      universe.json                 # who the brand is (SPEC §11); assetRoot is where entity asset paths resolve
       canon/entities/*.json         # one Entity per file
       canon/relations/*.json        # one Relation per file (or a list)
       forms/*/form.json             # Form per directory  (RETIRED encoding, SPEC §4.8)
@@ -81,7 +81,8 @@ class CanonStore:
         man = self.dir / "universe.json"
         if not man.exists():
             raise FileNotFoundError(f"no universe.json in {self.dir}")
-        self.manifest = json.loads(man.read_text(encoding="utf-8"))
+        from .universe_standard import read_manifest
+        self.manifest = read_manifest(man)
         for f in sorted((self.dir / "canon" / "entities").glob("*.json")):
             e = Entity.from_dict(json.loads(f.read_text(encoding="utf-8")))
             self.entities[e.id if isinstance(e.id, str) else f.stem] = e  # `validate` names an id that is not text
@@ -146,7 +147,7 @@ class CanonStore:
     @property
     def asset_root(self) -> Path:
         """Where entity asset paths resolve. Relative assetRoot is relative to the universe dir."""
-        ar = self.manifest.get("assetRoot", ".")
+        ar = self.manifest.get("assetRoot") or "."
         p = Path(ar)
         return p if p.is_absolute() else (self.dir / p).resolve()
 
@@ -176,10 +177,12 @@ class CanonStore:
 
         # A record that names the standard and has the wrong JSON shape would crash the readers below (v0.70).
         from .entity_standard import malformed_records
-        shape = malformed_records(self.dir / "canon" / "entities")
+        from .universe_standard import malformed, universe_problems
+        stamped = "standard" in self.manifest
+        shape = (malformed(self.manifest) if stamped else []) + malformed_records(self.dir / "canon" / "entities")
         if shape:
             return shape
-        problems: list[str] = []
+        problems: list[str] = universe_problems(self.manifest, self.dir) if stamped else []
         # Lookbooks and the wardrobe blocks that bind them. Checked here rather than in
         # a separate verb because a binding to a lookbook that is not on disk reads as a
         # constraint and is silently nothing, which is the failure mode `validate`
